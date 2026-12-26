@@ -1,80 +1,194 @@
-import { router } from 'expo-router';
+import { useKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AnswerGrid } from '@/components/answer-grid';
+import { HeardCard } from '@/components/heard-card';
+import { ListenBar } from '@/components/listen-bar';
 import { MicButton } from '@/components/mic-button';
-import { TranscriptCard } from '@/components/transcript-card';
+import { Notice } from '@/components/notice';
+import { PhraseRow } from '@/components/phrase-row';
+import { SentenceCard } from '@/components/sentence-card';
+import { Tile } from '@/components/tile';
 import { Waveform } from '@/components/waveform';
 import { Palette, Spacing, Type } from '@/constants/theme';
-import { MAX_SECONDS, useListen, type ListenState } from '@/hooks/use-listen';
-import { useWaveform } from '@/hooks/use-waveform';
-
-const TITLES: Record<ListenState['status'], string> = {
-  idle: 'Ready to listen',
-  recording: 'Listening',
-  thinking: 'Writing it down',
-  heard: 'Ready to listen',
-  failed: 'Ready to listen',
-};
+import { useConversation, type Conversation } from '@/hooks/use-conversation';
+import { useWide } from '@/hooks/use-wide';
 
 export default function TalkScreen() {
-  const { state, recorder, start, stop } = useListen();
-  const { bars, seconds } = useWaveform(state.status, recorder);
-  const { status } = state;
+  const conversation = useConversation();
+  const [editing, setEditing] = useState(false);
+  const { heard, history, draft } = conversation.state;
+  const started = heard !== '' || history.length > 0 || draft !== null || editing;
 
   return (
-    <View style={styles.screen}>
+    <>
       <StatusBar style="dark" />
-      <SafeAreaView style={styles.content}>
-        {/* The voice test screen is only reachable in development builds. */}
-        <Text style={styles.name} onLongPress={__DEV__ ? () => router.push('/dev') : undefined}>
-          Ishaara
-        </Text>
+      {conversation.listening && <KeepAwake />}
+      {started ? (
+        <Talk conversation={conversation} editing={editing} onEditing={setEditing} />
+      ) : (
+        <Welcome conversation={conversation} onType={() => setEditing(true)} />
+      )}
+    </>
+  );
+}
+
+/** Android turns the mic off when the screen sleeps, so keep it on while listening. */
+function KeepAwake() {
+  // Browsers may refuse this, for example on low battery. That isn't worth an error.
+  useKeepAwake(undefined, { suppressDeactivateWarnings: true });
+  return null;
+}
+
+/** Before anyone has said anything. */
+function Welcome({ conversation, onType }: { conversation: Conversation; onType: () => void }) {
+  const { state, listening, bars } = conversation;
+  const { speaking, problem, pending } = state;
+  const wide = useWide();
+
+  return (
+    <View style={[styles.screen, styles.welcome]}>
+      <SafeAreaView
+        style={[styles.content, styles.narrow, wide && styles.welcomeWide, SCROLL_IF_SHORT]}>
+        <Text style={styles.name}>Ishaara</Text>
         <Text style={styles.title} accessibilityLiveRegion="polite">
-          {TITLES[status]}
+          {speaking?.text ?? (pending > 0 ? 'Writing it down' : listening ? 'Listening' : 'Ready to listen')}
         </Text>
 
         <View style={styles.mic}>
           <Waveform bars={bars} side="left" />
-          <MicButton status={status} bars={bars} onStart={start} onStop={stop} />
+          <MicButton
+            listening={listening}
+            disabled={speaking !== null}
+            bars={bars}
+            onToggle={conversation.toggleListening}
+          />
           <Waveform bars={bars} side="right" />
         </View>
-        <Text style={styles.caption}>{caption(status, seconds)}</Text>
+        <Text style={styles.caption}>
+          {listening ? 'Tap to stop' : 'Tap to start a conversation'}
+        </Text>
 
         <View style={styles.bottom}>
-          {state.status === 'heard' || state.status === 'failed' ? (
-            <TranscriptCard state={state} />
-          ) : (
-            status === 'idle' && (
-              <Text style={styles.hint}>Hindi or Hinglish, up to {MAX_SECONDS} seconds</Text>
-            )
-          )}
+          {problem && <Notice problem={problem} onRetry={conversation.retry} />}
+          <PhraseRow disabled={speaking !== null} onPress={conversation.speakPhrase} />
+          <Tile label="Type something to say" disabled={speaking !== null} onPress={onType} />
         </View>
       </SafeAreaView>
     </View>
   );
 }
 
-function caption(status: ListenState['status'], seconds: number) {
-  switch (status) {
-    case 'idle':
-      return 'Tap to listen';
-    case 'recording':
-      return `0:${String(seconds).padStart(2, '0')}  ·  Tap to stop`;
-    case 'thinking':
-      return 'Just a moment';
-    default:
-      return 'Tap to listen again';
-  }
+type TalkProps = {
+  conversation: Conversation;
+  editing: boolean;
+  onEditing: (editing: boolean) => void;
+};
+
+function Talk({ conversation, editing, onEditing }: TalkProps) {
+  const { state, joining, listening, bars } = conversation;
+  const speaking = state.speaking !== null;
+  const wide = useWide();
+
+  const heard = <HeardCard state={state} listening={listening} framed={wide} />;
+  const listen = (
+    <ListenBar
+      listening={listening}
+      speaking={speaking}
+      bars={bars}
+      onToggle={conversation.toggleListening}
+    />
+  );
+  const reply = (
+    <>
+      {state.problem && <Notice problem={state.problem} onRetry={conversation.retry} />}
+      {/* On a phone, the keyboard needs the room while they type. */}
+      {(wide || !editing) && (
+        <AnswerGrid state={state} onToggle={conversation.toggle} onMore={conversation.more} />
+      )}
+      <SentenceCard
+        state={state}
+        joining={joining}
+        editing={editing}
+        onEditing={onEditing}
+        onEdit={conversation.edit}
+        onSpeak={conversation.speak}
+        onStop={conversation.stopSpeaking}
+      />
+      {(wide || !editing) && <PhraseRow disabled={speaking} onPress={conversation.speakPhrase} />}
+    </>
+  );
+
+  return (
+    <View style={[styles.screen, styles.talk]}>
+      <SafeAreaView style={styles.fill}>
+        {wide ? (
+          <View style={styles.columns}>
+            <View style={[styles.column, styles.stack]}>
+              {heard}
+              {listen}
+            </View>
+            <View style={[styles.column, styles.stack, styles.reply]}>{reply}</View>
+          </View>
+        ) : (
+          <KeyboardAvoidingView
+            behavior="padding"
+            style={[styles.content, styles.narrow, styles.stack, SCROLL_IF_SHORT]}>
+            {heard}
+            {reply}
+            {listen}
+          </KeyboardAvoidingView>
+        )}
+      </SafeAreaView>
+    </View>
+  );
 }
 
+// A browser window can be too short for everything. React Native's types don't know `auto`.
+const SCROLL_IF_SHORT = Platform.select({ web: { overflow: 'auto' } as unknown as ViewStyle });
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Palette.indigo, backgroundImage: Palette.gradient },
-  content: { flex: 1, paddingHorizontal: Spacing.four, paddingVertical: Spacing.three },
-  name: { fontFamily: Type.label, fontSize: 20, lineHeight: 28, color: Palette.indigo },
+  screen: { flex: 1 },
+  fill: { flex: 1 },
+  welcome: { backgroundColor: Palette.indigo, backgroundImage: Palette.gradient },
+  talk: { backgroundColor: Palette.paper },
+  content: { flex: 1, paddingHorizontal: Spacing.three, paddingVertical: Spacing.three },
+  // Phones never reach this width.
+  narrow: { width: '100%', maxWidth: 640, alignSelf: 'center' },
+  welcomeWide: { maxHeight: 720, marginVertical: 'auto' },
+  columns: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: Spacing.five,
+    width: '100%',
+    maxWidth: 1200,
+    maxHeight: 800,
+    margin: 'auto',
+    padding: Spacing.five,
+  },
+  column: { flex: 1 },
+  reply: { justifyContent: 'center', ...SCROLL_IF_SHORT },
+  stack: { gap: Spacing.three },
+  name: {
+    paddingHorizontal: Spacing.two,
+    fontFamily: Type.label,
+    fontSize: 20,
+    lineHeight: 28,
+    color: Palette.indigo,
+  },
   title: {
     marginTop: Spacing.four,
+    paddingHorizontal: Spacing.two,
     fontFamily: Type.heading,
     fontSize: 36,
     lineHeight: 44,
@@ -87,15 +201,7 @@ const styles = StyleSheet.create({
     fontFamily: Type.label,
     fontSize: 17,
     lineHeight: 24,
-    fontVariant: ['tabular-nums'],
     color: Palette.ink,
   },
-  bottom: { flex: 1, justifyContent: 'flex-end', marginTop: Spacing.four },
-  hint: {
-    textAlign: 'center',
-    fontFamily: Type.heading,
-    fontSize: 15,
-    lineHeight: 22,
-    color: Palette.onIndigo,
-  },
+  bottom: { flex: 1, justifyContent: 'flex-end', gap: Spacing.two, marginTop: Spacing.four },
 });

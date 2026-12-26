@@ -2,7 +2,7 @@
 
 Dec 25, 2026 · Built from [Ishaara PRD.md](<Ishaara PRD.md>)
 
-The PRD says what we're building and why. This says how, in what order, and how we know each phase is finished. If the two disagree on product behaviour, the PRD wins.
+The PRD says what we're building and why. This says how, in what order, and how we know each phase is finished. If the two disagree on product behaviour, the PRD wins, with one exception: on Dec 26 the 4 mood replies became 4 to 6 short answers that the user can combine. This file describes the new flow.
 
 ## Phases at a glance
 
@@ -10,7 +10,7 @@ The PRD says what we're building and why. This says how, in what order, and how 
 | --- | --- | --- | --- |
 | 0. Foundation | The app runs on a real phone, and a test server is online | Dec 25 | Only the Vercel deployment left |
 | 1. First spoken reply | The phone speaks a Sarvam line and transcribes a clip | Dec 25 | Vercel, phone and app key checks left |
-| 2. Core turn | Question in, 4 replies, one tap, spoken answer | Dec 26 | Not started |
+| 2. Core turn | Question in, 4 to 6 answers, pick any, spoken sentence | Dec 26 | Voice setup, Vercel and real-voice checks left |
 | 3. All Must features | A 2-minute conversation with no typing | Dec 27 | Not started |
 | 4. Testing and extras | Musts pass on 2 phones, then place modes and own voice | Dec 28 | Not started |
 | 5. Release | Final APK installs from a link, demo filmed | Dec 29 | Not started |
@@ -30,7 +30,7 @@ The PRD says what we're building and why. This says how, in what order, and how 
 | Layer | Choice |
 | --- | --- |
 | App | Expo SDK 58, TypeScript, Expo Router, Android only |
-| Audio | `expo-audio`, recording M4A |
+| Audio | `expo-audio` live mic stream, 16 kHz WAV phrases |
 | Saved on the phone | `expo-sqlite` key-value store |
 | App state | One `useReducer` for the turn |
 | Backend | Python, FastAPI, `uv`, stateless |
@@ -52,32 +52,35 @@ SPEC.md    This file
 
 The server keeps nothing between requests. The Sarvam key exists only in the server's environment.
 
-**`POST /turn`** (multipart form)
+**`POST /transcribe`** (multipart form) takes `audio`, one WAV phrase of up to 25 seconds, and returns `{ "heard": "..." }`.
+
+**`POST /suggest`** (JSON) returns 4 to 6 answers to what was said.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `audio` | M4A file | 30 seconds at most, so the app stops recording at 28 |
-| `voice` | `male` or `female` | Sets the grammar of the replies |
-| `place` | `none`, `ghar`, `doctor`, `auto` or `dukaan` | `none` until place modes ship |
-| `history` | JSON list | The last 6 lines at most: `{ "who": "family" or "user", "text": "..." }` |
+| `heard` | string | Everything family has said since the user's last reply |
+| `voice` | `male` or `female` | Sets the grammar of the answers |
+| `history` | list | The last 6 lines at most: `{ "who": "family" or "user", "text": "..." }` |
+| `avoid` | list of labels | Already shown, for More |
 
 ```json
 {
-  "heard": "Papa, khana kha liya?",
-  "replies": [
-    { "mood": "warm", "hinglish": "Haan beta, kha liya", "devanagari": "हाँ बेटा, खा लिया" }
+  "suggestions": [
+    { "label": "Haan zaroor", "text": "Haan, main zaroor aaunga.", "tone": "warm" }
   ]
 }
 ```
 
-It always returns exactly 4 replies, one each of `warm`, `joking`, `tired` and `annoyed`.
+`label` is 1 or 2 words. `tone` is one of the 4 moods, or `neutral`. The server asks Sarvam a second time if the JSON is broken or there are fewer than 4 different answers.
+
+**`POST /compose`** (JSON) takes `heard`, `voice`, `history` and `picks` (2 to 6 sentences), and returns `{ "text": "..." }`. Statements are joined by Sarvam. Questions are added word for word.
 
 **`POST /speak`** (JSON)
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `text` | string | 500 characters at most. If it has no Devanagari, the server converts it first |
-| `mood` | one of the 4 moods, or `null` | `null` for typed lines |
+| `mood` | one of the 4 moods, or `null` | `null` for a neutral line |
 | `voice` | `male` or `female` | The server maps this to a Sarvam voice ID |
 | `model` | `pro` or `flash` | The server adds mood tags for Pro and removes all tags for Flash |
 
@@ -106,19 +109,22 @@ It returns MP3 bytes. Pro and Flash both support MP3.
 ### Turn states in the app
 
 ```text
-idle → recording → thinking → choosing → speaking → idle
+listening → (pause) → captions and answers → pick → Speak → speaking → listening
 ```
 
-- **Ek minute** and **Type instead** are available in every state except `recording` and `speaking`.
-- Each turn has a number. Anything that arrives for an older turn is ignored.
-- In `choosing`, the app requests 4 Pro clips in parallel and saves them without playing them.
-- On a tap, it plays the saved Pro clip. If that isn't ready, it requests Flash.
-- After a turn, it cancels open requests and deletes that turn's clips and recording.
+- One tap starts listening and one stops it. It also stops when the app leaves the screen.
+- The phone finds the pauses itself: 0.8 seconds of quiet ends a phrase. The phrase is sent to `/transcribe`, and the mic stays on.
+- Each phrase is added to the captions, and the answers refresh. They hold still once the user has picked one.
+- One pick is ready at once. Several are joined by `/compose`. **Change it** or **Type** replaces them with the user's own words.
+- As soon as there is a sentence, the app fetches its Pro clip without playing it. If it isn't ready at the tap, it also asks for Flash and plays whichever arrives first.
+- The mic is off while the phone speaks, then comes back on by itself if it was on before.
+- **Haan**, **Nahi** and **Ek minute** are saved in the app and speak as soon as they're tapped.
+- Stopping with nothing left to answer ends the conversation and clears its history.
 
 ### Rules that always apply
 
 - Audio plays only as a direct result of a tap.
-- The mic runs only after a tap, and the screen clearly shows it.
+- The mic runs only after a tap starts the conversation, and the screen always shows whether it's on.
 - The server never writes audio, transcripts or replies to disk or logs. It logs only timings, status, `request_id` and `warnings`. Check first that `warnings` doesn't repeat the user's text.
 - The line being spoken is shown in large text.
 
@@ -175,12 +181,12 @@ idle → recording → thinking → choosing → speaking → idle
 
 **Ameya**
 
-- `/turn`, with the JSON schema, mood tags and male or female grammar
+- `/suggest` and `/compose`, with the JSON schema, mood tags and male or female grammar
 - First-time setup: choose a voice, and change it later in settings
-- Talk screen: mic, heard text, 4 reply cards, the speaking view
+- Talk screen: mic, captions, answers, the sentence, the speaking view
 - Clip fetching with the Flash fallback
 - The Ek minute button, with clips for both voices saved in the app
-- Deploy `/turn` and `/speak` to Vercel, and have the app call `/health` when it opens
+- Deploy the new routes to Vercel, and have the app call `/health` when it opens
 
 **Partner**
 
@@ -188,8 +194,8 @@ idle → recording → thinking → choosing → speaking → idle
 
 **Done when**
 
-- [ ] On a real phone, a spoken question leads to 4 replies, and the tapped one is spoken
-- [ ] In 20 test questions, `/turn` always returns 4 replies with 4 different moods
+- [ ] On a real phone, a spoken question leads to 4 to 6 answers, and the picked ones are spoken as one sentence
+- [ ] In 20 test questions, `/suggest` always returns 4 to 6 different answers
 - [ ] "Kha lunga" and "kha lungi" follow the chosen voice, and the choice survives an app restart
 - [ ] Ek minute plays in airplane mode, in both voices
 - [ ] With Pro switched off, a tap still speaks through Flash
@@ -220,12 +226,12 @@ idle → recording → thinking → choosing → speaking → idle
 - [ ] All 7 Must features from the PRD work on the Moto G85:
   - [ ] First-time setup
   - [ ] Listen
-  - [ ] 4 replies
+  - [ ] 4 to 6 answers
   - [ ] Speak the tapped reply
   - [ ] Ek minute
   - [ ] Type instead
   - [ ] Emotion in the voice
-- [ ] End of question to 4 replies takes under 3 seconds in at least 18 of 20 questions
+- [ ] End of question to answers on screen takes under 3 seconds in at least 18 of 20 questions
 - [ ] Tap to voice takes under 1 second in at least 18 of 20 taps
 - [ ] At least 7 of 10 turns have a good enough reply
 - [ ] Testers tell joking from annoyed at least 8 times out of 10
