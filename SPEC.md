@@ -1,0 +1,337 @@
+# Ishaara build spec
+
+Dec 25, 2026 · Built from [Ishaara PRD.md](<Ishaara PRD.md>)
+
+The PRD says what we're building and why. This says how, in what order, and how we know each phase is finished. If the two disagree on product behaviour, the PRD wins.
+
+## Phases at a glance
+
+| Phase | Outcome | Target | Status |
+| --- | --- | --- | --- |
+| 0. Foundation | The app runs on a real phone, and a test server is online | Dec 25 | Only the Vercel deployment left |
+| 1. First spoken reply | The phone speaks a Sarvam line and transcribes a clip | Dec 25 | Vercel, phone and app key checks left |
+| 2. Core turn | Question in, 4 replies, one tap, spoken answer | Dec 26 | Not started |
+| 3. All Must features | A 2-minute conversation with no typing | Dec 27 | Not started |
+| 4. Testing and extras | Musts pass on 2 phones, then place modes and own voice | Dec 28 | Not started |
+| 5. Release | Final APK installs from a link, demo filmed | Dec 29 | Not started |
+| 6. Submission | Submission confirmed | Dec 30 | Not started |
+
+**Rules for every phase**
+
+- A phase is done only when every "Done when" box is ticked. "Works on my machine" doesn't count: app checks happen on a real phone.
+- Phase 4 extras don't start until every Phase 3 box is ticked.
+- Each phase ends with a commit pushed to the public repo, with no keys in it. Push at least once a day.
+- If a phase slips by half a day, cut scope using the [cut list](#cut-list) rather than moving Dec 30.
+
+## System spec
+
+### Stack
+
+| Layer | Choice |
+| --- | --- |
+| App | Expo SDK 58, TypeScript, Expo Router, Android only |
+| Audio | `expo-audio`, recording M4A |
+| Saved on the phone | `expo-sqlite` key-value store |
+| App state | One `useReducer` for the turn |
+| Backend | Python, FastAPI, `uv`, stateless |
+| Sarvam SDK | `sarvamai==0.1.54a1`, pinned exactly |
+| Speech to text | `saaras:v4`, `codemix` mode, `hi-IN` |
+| Replies | `sarvam-105b-conversations`, strict JSON schema |
+| Voice | `bulbul:v4-pro`, with `bulbul:v4-flash` as backup |
+| Hosting | Vercel, Python 3.13, functions in Mumbai (`bom1`) |
+
+### Repo layout
+
+```text
+app/       Expo app
+server/    FastAPI backend, tests and the reply-quality script
+SPEC.md    This file
+```
+
+### API
+
+The server keeps nothing between requests. The Sarvam key exists only in the server's environment.
+
+**`POST /turn`** (multipart form)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `audio` | M4A file | 30 seconds at most, so the app stops recording at 28 |
+| `voice` | `male` or `female` | Sets the grammar of the replies |
+| `place` | `none`, `ghar`, `doctor`, `auto` or `dukaan` | `none` until place modes ship |
+| `history` | JSON list | The last 6 lines at most: `{ "who": "family" or "user", "text": "..." }` |
+
+```json
+{
+  "heard": "Papa, khana kha liya?",
+  "replies": [
+    { "mood": "warm", "hinglish": "Haan beta, kha liya", "devanagari": "हाँ बेटा, खा लिया" }
+  ]
+}
+```
+
+It always returns exactly 4 replies, one each of `warm`, `joking`, `tired` and `annoyed`.
+
+**`POST /speak`** (JSON)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `text` | string | 500 characters at most. If it has no Devanagari, the server converts it first |
+| `mood` | one of the 4 moods, or `null` | `null` for typed lines |
+| `voice` | `male` or `female` | The server maps this to a Sarvam voice ID |
+| `model` | `pro` or `flash` | The server adds mood tags for Pro and removes all tags for Flash |
+
+It returns MP3 bytes. Pro and Flash both support MP3.
+
+**`GET /health`** returns 200 and doesn't call Sarvam.
+
+**Errors** use `{ "error": "<code>" }`:
+
+| Code | Status | What the app does |
+| --- | --- | --- |
+| `no_speech` | 422 | "Didn't catch that", with a record again button |
+| `too_long` | 413 | Asks for a shorter line or clip |
+| `rate_limited` | 429 | Asks the user to wait a moment |
+| `upstream_failed` | 502 | Offers retry. Ek minute and saved lines still work |
+
+### Hosting on Vercel
+
+- The Vercel project's root directory is `server/`, and it deploys from the public repo.
+- `vercel.json` sets `"regions": ["bom1"]`. Without it, functions run in Washington, D.C., which adds delay to every call.
+- `SARVAM_API_KEY` is a Vercel environment variable, never a file in the repo.
+- Functions can go cold when idle, so the app calls `/health` when it opens, to wake the server before the first question.
+- Nothing is stored in server memory or on its disk, and no work continues after a response. Requests can land on different instances.
+- The app uses the production URL. Preview URLs may ask for a Vercel login.
+
+### Turn states in the app
+
+```text
+idle → recording → thinking → choosing → speaking → idle
+```
+
+- **Ek minute** and **Type instead** are available in every state except `recording` and `speaking`.
+- Each turn has a number. Anything that arrives for an older turn is ignored.
+- In `choosing`, the app requests 4 Pro clips in parallel and saves them without playing them.
+- On a tap, it plays the saved Pro clip. If that isn't ready, it requests Flash.
+- After a turn, it cancels open requests and deletes that turn's clips and recording.
+
+### Rules that always apply
+
+- Audio plays only as a direct result of a tap.
+- The mic runs only after a tap, and the screen clearly shows it.
+- The server never writes audio, transcripts or replies to disk or logs. It logs only timings, status, `request_id` and `warnings`. Check first that `warnings` doesn't repeat the user's text.
+- The line being spoken is shown in large text.
+
+## Phase 0: Foundation
+
+**Goal:** a working development setup, with the app and the server both proven end to end.
+
+**Ameya**
+
+- Create `server/` with FastAPI and only `GET /health`. No Sarvam calls or key yet
+- Set the region in `server/vercel.json` and deploy it to Vercel
+- Make the first commit
+
+**Done when**
+
+- [x] The debug app builds on the PC
+- [x] It installs and opens on the Moto G85 with no errors in its log
+- [x] Expo's project checks and the TypeScript check pass
+- [x] `/health` returns 200 on the PC, and its test passes
+- [x] `/health` returns 200 on the Vercel production URL, opened from the phone on mobile data
+- [x] Vercel shows the function running in `bom1`
+- [x] A root `.gitignore` covers `.env`, and the first commit is on the public repo
+
+## Phase 1: First spoken reply
+
+**Goal:** prove every risky Sarvam call before building on it.
+
+**Ameya**
+
+- Add `/speak` to the server, and the Sarvam key to Vercel's environment variables
+- Replace the starter screen with one button that speaks a fixed line, and one that records a clip
+- Send the clip to Saaras and show the text. This can be a temporary route
+- Time 10 Pro and 10 Flash requests for similar short lines
+
+**Partner**
+
+- Ask Sarvam about voice cloning access, Pro's rate limits, Pro HTTP streaming and how long they keep audio
+
+**Done when**
+
+- [x] Tapping the button plays a v4 Pro line on the phone
+- [x] A Hindi clip recorded on the phone comes back as correct text
+- [x] Pro and Flash times (middle and slowest) are written in the [results log](#results-log)
+- [x] 4 Pro requests sent at once all succeed, or the limit we hit is written down
+- [x] A search of the repo and the built app finds no Sarvam key
+
+**Decide at the end:** if Pro usually takes longer than the user takes to choose, play Flash for live replies and keep Pro for saved lines.
+
+**Decision, Dec 26:** use Pro for live replies, with Flash as backup. Check again on Vercel and mobile data.
+
+## Phase 2: Core turn
+
+**Goal:** a full question-to-reply turn.
+
+**Ameya**
+
+- `/turn`, with the JSON schema, mood tags and male or female grammar
+- First-time setup: choose a voice, and change it later in settings
+- Talk screen: mic, heard text, 4 reply cards, the speaking view
+- Clip fetching with the Flash fallback
+- The Ek minute button, with clips for both voices saved in the app
+- Deploy `/turn` and `/speak` to Vercel, and have the app call `/health` when it opens
+
+**Partner**
+
+- Collect 50 real family questions, each with an example of a good answer
+
+**Done when**
+
+- [ ] On a real phone, a spoken question leads to 4 replies, and the tapped one is spoken
+- [ ] In 20 test questions, `/turn` always returns 4 replies with 4 different moods
+- [ ] "Kha lunga" and "kha lungi" follow the chosen voice, and the choice survives an app restart
+- [ ] Ek minute plays in airplane mode, in both voices
+- [ ] With Pro switched off, a tap still speaks through Flash
+- [ ] Nothing plays without a tap, including clips that arrive late from an earlier turn
+- [ ] The app works on mobile data, unplugged from the PC, using the Vercel production URL
+- [ ] The first turn after an hour idle is timed and written in the results log
+
+## Phase 3: All Must features
+
+**Goal:** someone can hold a real conversation. **This is the gate for all extras.**
+
+**Ameya**
+
+- Type instead, including Hinglish conversion
+- Send the last few turns as context, saved only on the phone
+- Tune the prompt using the 50 questions
+- Handle errors: no speech, no internet, slow server, mic permission refused
+- Say in the app that the voice is AI-generated and that this isn't a medical or emergency device
+- Build a first release APK
+
+**Partner**
+
+- Run the silent test with 2 people, marking each turn good or not
+- Run the mood test: 3 people hear 10 joking or annoyed lines without seeing the screen
+
+**Done when**
+
+- [ ] All 7 Must features from the PRD work on the Moto G85:
+  - [ ] First-time setup
+  - [ ] Listen
+  - [ ] 4 replies
+  - [ ] Speak the tapped reply
+  - [ ] Ek minute
+  - [ ] Type instead
+  - [ ] Emotion in the voice
+- [ ] End of question to 4 replies takes under 3 seconds in at least 18 of 20 questions
+- [ ] Tap to voice takes under 1 second in at least 18 of 20 taps
+- [ ] At least 7 of 10 turns have a good enough reply
+- [ ] Testers tell joking from annoyed at least 8 times out of 10
+- [ ] 2 people each hold a 2-minute conversation without typing
+- [ ] A spoken reply is heard clearly across a room
+- [ ] Every error above shows a clear message and a way forward, with no crash
+- [ ] The release APK installs and completes a turn against the online backend
+
+Measure speed on the release APK, using mobile data.
+
+## Phase 4: Testing and extras
+
+**Goal:** confirm it with more people, then add extras in order.
+
+**First**
+
+- Test with 3 more people, including someone who can't speak if possible
+- Test on a second phone, ideally a different brand
+- Fix whatever blocks a conversation
+
+**Then, in this order**
+
+1. **Place modes:** Ghar, Doctor, Auto and Dukaan, each with 10 saved lines in both voices
+2. **Own voice:** only if Sarvam has given access and place modes are done
+
+**Done when**
+
+- [ ] All 7 Must features pass on 2 different phones
+- [ ] 5 people in total have held a 2-minute conversation without typing
+- [ ] Someone who can't speak has tried it, or the submission plainly says nobody has
+- [ ] No known bug stops a turn from finishing
+- [ ] New features stopped on the evening of Dec 28
+
+**If place modes ship**
+
+- [ ] Each place has 10 lines that play in airplane mode, in both voices
+- [ ] In 20 Doctor questions, no reply invents a symptom, medicine or dose
+
+**If own voice ships**
+
+- [ ] The person has clearly given consent, recorded in the app
+- [ ] A 10 to 15 second clip makes replies that a family member recognises
+- [ ] The user can delete the voice and return to a standard one
+
+## Phase 5: Release
+
+**Goal:** something anyone can install, and a demo that shows it.
+
+**Ameya**
+
+- Fix only the worst bugs from Phase 4
+- Add a rate limit by IP address in Vercel's firewall, and a spending cap if Sarvam offers one. Keep the limit generous: each turn makes 5 or 6 requests, and people on the same Wi-Fi or mobile network can share an address
+- Replace Expo's default icon and splash screen
+- Build the final APK and publish it, then stop building
+
+**Partner**
+
+- Film the 2-minute demo on the final APK
+- Write the README and the posts
+
+**Done when**
+
+- [ ] The final APK installs from its public link on a phone that has never had Ishaara
+- [ ] A full turn works on that phone over mobile data
+- [ ] The demo is filmed on that exact APK and says the voice is AI-generated
+- [ ] The README covers what Ishaara is, how to install it, how to run the code, its limits, and says "one tap, no sign language needed" in the first line
+- [ ] The commit used for the APK is tagged, and no key appears anywhere in the Git history
+
+## Phase 6: Submission
+
+**Goal:** submitted early, with nothing left to chance. No code changes.
+
+**Done when**
+
+- [ ] The repo, APK and demo links all open in a private browser window
+- [ ] Everything Sarvam asks for on Discord is included
+- [ ] The submission is confirmed, with a screenshot saved
+- [ ] The backend is online and will stay up through judging
+- [ ] The posts are published
+
+## Cut list
+
+If time runs short, cut from the top:
+
+1. Own voice
+2. Place modes, starting with Dukaan and Auto
+3. Pro for live replies: use Flash, and keep Pro for saved lines. This weakens the emotion feature, so repeat the mood test
+
+Never cut a Must feature, the rules that always apply, or the Phase 5 install test.
+
+## Results log
+
+| Date | Phase | What we measured | Result |
+| --- | --- | --- | --- |
+| Dec 25 | 0 | First successful debug build | 5 min 15 s |
+| Dec 26 | 1 | Pro, 10 short lines, from the PC | Middle 0.58 s, slowest 1.17 s |
+| Dec 26 | 1 | Flash, 10 short lines, from the PC | Middle 0.35 s, slowest 0.56 s |
+| Dec 26 | 1 | 4 Pro requests at once, from the PC | All succeeded, slowest 0.84 s |
+| Dec 26 | 1 | One Pro tap in the emulator | 2.99 s, of which Sarvam took 2.73 s |
+
+## Open questions
+
+| Question | Needed by | Who |
+| --- | --- | --- |
+| What are Pro's rate limits and costs? | Phase 1 | Partner |
+| Do we have voice cloning access? | Phase 4 | Partner |
+| How long does Sarvam keep our audio? | Phase 3, for the in-app privacy text | Partner |
+| Who is our first tester who can't speak? | Phase 4 | Partner |
+| What must the final submission include? | Phase 5 | Partner |
