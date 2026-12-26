@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import { AnswerGrid } from '@/components/answer-grid';
 import { HeardCard } from '@/components/heard-card';
@@ -26,10 +26,23 @@ export function TalkScreen() {
   );
 }
 
+const never = () => () => {};
+
+/** False until the page's code has loaded. A tap before then would be lost. */
+function useReady() {
+  return useSyncExternalStore(
+    never,
+    () => true,
+    () => false
+  );
+}
+
 /** Before anyone has said anything. */
 function Welcome({ conversation, onType }: { conversation: Conversation; onType: () => void }) {
   const { state, listening } = conversation;
   const { speaking, problem, pending } = state;
+  const ready = useReady();
+  const disabled = !ready || speaking !== null;
 
   return (
     <main className="h-dvh overflow-y-auto bg-indigo bg-dusk">
@@ -37,14 +50,20 @@ function Welcome({ conversation, onType }: { conversation: Conversation; onType:
         <p className="px-2 text-xl font-medium text-indigo">Ishaara</p>
         <h1 aria-live="polite" className="mt-6 px-2 text-4xl leading-tight">
           {speaking?.text ??
-            (pending > 0 ? 'Writing it down' : listening ? 'Listening' : 'Ready to listen')}
+            (!ready
+              ? 'One moment'
+              : pending > 0
+                ? 'Writing it down'
+                : listening
+                  ? 'Listening'
+                  : 'Ready to listen')}
         </h1>
 
         <div className="mt-10 flex items-center gap-2 wide:mt-14">
           <Waveform side="left" className="h-21" />
           <MicButton
             listening={listening}
-            disabled={speaking !== null}
+            disabled={disabled}
             onClick={conversation.toggleListening}
           />
           <Waveform side="right" className="h-21" />
@@ -55,8 +74,8 @@ function Welcome({ conversation, onType }: { conversation: Conversation; onType:
 
         <div className="mt-auto flex flex-col gap-2 pt-6 wide:mt-14">
           {problem && <Notice problem={problem} onRetry={conversation.retry} />}
-          <PhraseRow disabled={speaking !== null} onPick={conversation.speakPhrase} />
-          <Tile disabled={speaking !== null} onClick={onType}>
+          <PhraseRow disabled={disabled} onPick={conversation.speakPhrase} />
+          <Tile disabled={disabled} onClick={onType}>
             Type something to say
           </Tile>
         </div>

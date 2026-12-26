@@ -3,7 +3,8 @@ import { useEffect, useReducer, useRef } from 'react';
 import { useListen } from '@/hooks/use-listen';
 import { useSpeaker } from '@/hooks/use-speaker';
 import { ApiError, compose, suggest, transcribe, VOICE, type Suggestion } from '@/lib/api';
-import { phraseUrl, type Phrase } from '@/lib/phrases';
+import { PHRASES, phraseUrl, type Phrase } from '@/lib/phrases';
+import { keep } from '@/lib/player';
 import { START, turnReducer, type Problem, type TurnAction } from '@/lib/turn';
 
 type SpeakAction = Extract<TurnAction, { type: 'speak' }>;
@@ -22,6 +23,11 @@ export function useConversation() {
 
   const listen = useListen(onPhrase);
   const speaker = useSpeaker(draft);
+
+  useEffect(() => {
+    // One that can't be downloaded now is fetched when it's tapped.
+    for (const phrase of PHRASES) keep(phraseUrl(phrase, VOICE)).catch(() => {});
+  }, []);
 
   function onPhrase(samples: Int16Array, sampleRate: number) {
     dispatch({ type: 'phrase' });
