@@ -1,158 +1,101 @@
-import {
-  AudioModule,
-  RecordingPresets,
-  setAudioModeAsync,
-  useAudioPlayer,
-  useAudioRecorder,
-  type RecordingOptions,
-  type RecordingStatus,
-} from 'expo-audio';
-import type { File } from 'expo-file-system';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
-import { fetchSpeech, transcribe, type Model } from '@/lib/api';
+import { MicButton } from '@/components/mic-button';
+import { TranscriptCard } from '@/components/transcript-card';
+import { Waveform } from '@/components/waveform';
+import { Palette, Spacing, Type } from '@/constants/theme';
+import { MAX_SECONDS, useListen, type ListenState } from '@/hooks/use-listen';
+import { useWaveform } from '@/hooks/use-waveform';
 
-const LINE = 'हाँ बेटा, खा लिया!';
-
-// Saaras takes 30 seconds at most.
-const MAX_SECONDS = 28;
-
-// Speech doesn't need stereo, and a smaller file uploads faster.
-const SPEECH: RecordingOptions = {
-  ...RecordingPresets.HIGH_QUALITY,
-  numberOfChannels: 1,
-  bitRate: 64000,
+const TITLES: Record<ListenState['status'], string> = {
+  idle: 'Ready to listen',
+  recording: 'Listening',
+  thinking: 'Writing it down',
+  heard: 'Ready to listen',
+  failed: 'Ready to listen',
 };
 
-type Status = 'idle' | 'loading' | 'recording' | 'thinking';
-
-export default function PhaseOneScreen() {
-  const [status, setStatus] = useState<Status>('idle');
-  const [heard, setHeard] = useState('');
-  const [note, setNote] = useState('');
-  const clip = useRef<File | null>(null);
-  const player = useAudioPlayer();
-  const recorder = useAudioRecorder(SPEECH, onRecordingStatus);
-
-  useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-  }, []);
-
-  /** Runs one request, showing how long it took or what went wrong. */
-  async function timed(name: string, work: () => Promise<void>) {
-    const started = Date.now();
-    setNote('');
-    try {
-      await work();
-      setNote(`${name}: ${((Date.now() - started) / 1000).toFixed(2)} s`);
-    } catch (error) {
-      setNote(error instanceof Error ? error.message : 'Something went wrong.');
-    } finally {
-      setStatus('idle');
-    }
-  }
-
-  function speak(model: Model) {
-    setStatus('loading');
-    return timed(model === 'pro' ? 'Pro' : 'Flash', async () => {
-      const next = await fetchSpeech(LINE, model);
-      player.replace({ uri: next.uri });
-      player.play();
-      clip.current?.delete();
-      clip.current = next;
-    });
-  }
-
-  async function startRecording() {
-    setNote('');
-    setHeard('');
-    try {
-      const permission = await AudioModule.requestRecordingPermissionsAsync();
-      if (!permission.granted) {
-        setNote('Ishaara needs the mic to listen. Allow it in Settings.');
-        return;
-      }
-      player.pause();
-      await recorder.prepareToRecordAsync();
-      recorder.record({ forDuration: MAX_SECONDS });
-      setStatus('recording');
-    } catch {
-      setNote("Couldn't start the mic. Please try again.");
-    }
-  }
-
-  // Fires for a tap on Stop and for the time limit.
-  function onRecordingStatus({ isFinished, hasError, url }: RecordingStatus) {
-    if (hasError || (isFinished && !url)) {
-      setNote("Recording didn't work. Please try again.");
-      setStatus('idle');
-    } else if (isFinished && url) {
-      setStatus('thinking');
-      timed('Heard in', async () => setHeard(await transcribe(url)));
-    }
-  }
-
-  async function stopRecording() {
-    try {
-      await recorder.stop();
-    } catch {
-      setNote("Recording didn't work. Please try again.");
-      setStatus('idle');
-    }
-  }
-
-  const recording = status === 'recording';
-  const busy = status === 'loading' || status === 'thinking';
+export default function TalkScreen() {
+  const { state, recorder, start, stop } = useListen();
+  const { bars, seconds } = useWaveform(state.status, recorder);
+  const { status } = state;
 
   return (
-    <ThemedView style={styles.screen}>
+    <View style={styles.screen}>
+      <StatusBar style="dark" />
       <SafeAreaView style={styles.content}>
-        <ThemedText type="subtitle">{LINE}</ThemedText>
-        <Button label="Speak with Pro" disabled={busy || recording} onPress={() => speak('pro')} />
-        <Button
-          label="Speak with Flash"
-          disabled={busy || recording}
-          onPress={() => speak('flash')}
-        />
-        <Button
-          label={recording ? 'Listening. Tap to stop' : 'Record'}
-          active={recording}
-          disabled={busy}
-          onPress={recording ? stopRecording : startRecording}
-        />
-        <ThemedText type="subtitle">{heard}</ThemedText>
-        <ThemedText themeColor="textSecondary">{busy ? 'Please wait…' : note}</ThemedText>
+        {/* The voice test screen is only reachable in development builds. */}
+        <Text style={styles.name} onLongPress={__DEV__ ? () => router.push('/dev') : undefined}>
+          Ishaara
+        </Text>
+        <Text style={styles.title} accessibilityLiveRegion="polite">
+          {TITLES[status]}
+        </Text>
+
+        <View style={styles.mic}>
+          <Waveform bars={bars} side="left" />
+          <MicButton status={status} bars={bars} onStart={start} onStop={stop} />
+          <Waveform bars={bars} side="right" />
+        </View>
+        <Text style={styles.caption}>{caption(status, seconds)}</Text>
+
+        <View style={styles.bottom}>
+          {state.status === 'heard' || state.status === 'failed' ? (
+            <TranscriptCard state={state} />
+          ) : (
+            status === 'idle' && (
+              <Text style={styles.hint}>Hindi or Hinglish, up to {MAX_SECONDS} seconds</Text>
+            )
+          )}
+        </View>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
-type ButtonProps = { label: string; active?: boolean; disabled: boolean; onPress: () => void };
-
-function Button({ label, active, disabled, onPress }: ButtonProps) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => (pressed || disabled) && styles.dimmed}>
-      <ThemedView type="backgroundElement" style={[styles.button, active && styles.active]}>
-        <ThemedText style={active && styles.activeText}>{label}</ThemedText>
-      </ThemedView>
-    </Pressable>
-  );
+function caption(status: ListenState['status'], seconds: number) {
+  switch (status) {
+    case 'idle':
+      return 'Tap to listen';
+    case 'recording':
+      return `0:${String(seconds).padStart(2, '0')}  ·  Tap to stop`;
+    case 'thinking':
+      return 'Just a moment';
+    default:
+      return 'Tap to listen again';
+  }
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  content: { flex: 1, justifyContent: 'center', gap: Spacing.three, padding: Spacing.four },
-  button: { alignItems: 'center', padding: Spacing.four, borderRadius: Spacing.three },
-  active: { backgroundColor: '#C62828' },
-  activeText: { color: '#ffffff' },
-  dimmed: { opacity: 0.5 },
+  screen: { flex: 1, backgroundColor: Palette.indigo, backgroundImage: Palette.gradient },
+  content: { flex: 1, paddingHorizontal: Spacing.four, paddingVertical: Spacing.three },
+  name: { fontFamily: Type.label, fontSize: 20, lineHeight: 28, color: Palette.indigo },
+  title: {
+    marginTop: Spacing.four,
+    fontFamily: Type.heading,
+    fontSize: 36,
+    lineHeight: 44,
+    color: Palette.ink,
+  },
+  mic: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.six },
+  caption: {
+    marginTop: Spacing.three,
+    textAlign: 'center',
+    fontFamily: Type.label,
+    fontSize: 17,
+    lineHeight: 24,
+    fontVariant: ['tabular-nums'],
+    color: Palette.ink,
+  },
+  bottom: { flex: 1, justifyContent: 'flex-end', marginTop: Spacing.four },
+  hint: {
+    textAlign: 'center',
+    fontFamily: Type.heading,
+    fontSize: 15,
+    lineHeight: 22,
+    color: Palette.onIndigo,
+  },
 });
