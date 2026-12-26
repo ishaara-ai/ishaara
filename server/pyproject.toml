@@ -5,6 +5,8 @@ description = "Backend for Ishaara"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi>=0.168.5",
+    "python-multipart>=0.0.37",
+    "sarvamai==0.1.54a1",
 ]
 
 [dependency-groups]
