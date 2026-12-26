@@ -21,7 +21,10 @@
       "package": "com.ishaara.app"
     },
     "web": {
-      "output": "server",
+      "output": "single",
+      "name": "Ishaara",
+      "lang": "en",
+      "description": "Tap a reply and your phone says it aloud.",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

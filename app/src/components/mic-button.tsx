@@ -1,26 +1,22 @@
 import { SymbolView } from 'expo-symbols';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { Palette } from '@/constants/theme';
-import type { ListenState } from '@/hooks/use-listen';
-import { FRAME_MS } from '@/hooks/use-waveform';
+import { FRAME_MS } from '@/hooks/use-bars';
 
 type MicButtonProps = {
-  status: ListenState['status'];
+  listening: boolean;
+  disabled: boolean;
   bars: SharedValue<number[]>;
-  onStart: () => void;
-  onStop: () => void;
+  onToggle: () => void;
 };
 
-export function MicButton({ status, bars, onStart, onStop }: MicButtonProps) {
-  const recording = status === 'recording';
-  const thinking = status === 'thinking';
-
+export function MicButton({ listening, disabled, bars, onToggle }: MicButtonProps) {
   // The halo swells with the newest sound.
   const halo = useAnimatedStyle(() => ({
     transform: [
-      { scale: withTiming(recording ? 1 + bars.get()[0] * 0.2 : 1, { duration: FRAME_MS * 2 }) },
+      { scale: withTiming(listening ? 1 + bars.get()[0] * 0.2 : 1, { duration: FRAME_MS * 1.5 }) },
     ],
   }));
 
@@ -29,28 +25,23 @@ export function MicButton({ status, bars, onStart, onStop }: MicButtonProps) {
       <Animated.View style={[styles.halo, halo]} />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={recording ? 'Stop listening' : 'Listen'}
-        accessibilityState={{ busy: thinking }}
-        disabled={thinking}
-        onPress={recording ? onStop : onStart}
+        accessibilityLabel={listening ? 'Stop listening' : 'Listen'}
+        disabled={disabled}
+        onPress={onToggle}
         style={({ pressed }) => [
           styles.button,
-          recording && styles.recording,
+          listening && styles.recording,
           pressed && styles.pressed,
         ]}>
-        {thinking ? (
-          <ActivityIndicator color={Palette.onIndigo} />
-        ) : (
-          <SymbolView
-            name={
-              recording
-                ? { ios: 'stop.fill', android: 'stop', web: 'stop' }
-                : { ios: 'mic', android: 'mic', web: 'mic' }
-            }
-            tintColor={Palette.onIndigo}
-            size={34}
-          />
-        )}
+        <SymbolView
+          name={
+            listening
+              ? { ios: 'stop.fill', android: 'stop', web: 'stop' }
+              : { ios: 'mic', android: 'mic', web: 'mic' }
+          }
+          tintColor={Palette.onIndigo}
+          size={34}
+        />
       </Pressable>
     </View>
   );

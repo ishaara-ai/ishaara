@@ -1,57 +1,4 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
-import '@/global.css';
-
-import { Platform } from 'react-native';
-
-export const Colors = {
-  light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
-  },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
-} as const;
-
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
-
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
-
-/** The talk screen. It has one look in light and dark mode for now. */
+/** The app has one look in light and dark mode for now. */
 export const Palette = {
   ink: '#10131F',
   inkSoft: '#4A5068',
@@ -59,8 +6,11 @@ export const Palette = {
   indigo: '#26309B',
   recording: '#D5303E',
   bar: '#2B2F45',
-  card: 'rgba(255, 255, 255, 0.9)',
-  cardEdge: '#FFFFFF',
+  card: '#FFFFFF',
+  line: '#D3D7EA',
+  picked: '#E3E7FB',
+  paper: '#F3F4FB',
+  problem: '#FBE6E7',
   gradient: 'linear-gradient(180deg, #FFFFFF 0%, #FBFBFE 24%, #B9BDE3 52%, #3B46A8 80%, #26309B 100%)',
 } as const;
 
@@ -73,7 +23,6 @@ export const Type = {
 } as const;
 
 export const Spacing = {
-  half: 2,
   one: 4,
   two: 8,
   three: 16,
@@ -82,5 +31,18 @@ export const Spacing = {
   six: 64,
 } as const;
 
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+/** The small line above a section. */
+export const Caption = {
+  fontFamily: Type.label,
+  fontSize: 15,
+  lineHeight: 20,
+  color: Palette.inkSoft,
+} as const;
+
+/** The outline shared by buttons and boxes. */
+export const Surface = {
+  borderRadius: 14,
+  borderWidth: 1.5,
+  borderColor: Palette.line,
+  backgroundColor: Palette.card,
+} as const;
