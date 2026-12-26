@@ -19,6 +19,8 @@ class FakeSarvam:
         self.transcript = "पापा, खाना खा लिया?"
         self.text_to_speech = SimpleNamespace(convert=self.convert)
         self.speech_to_text = SimpleNamespace(transcribe=self.transcribe)
+        self.chat = SimpleNamespace(completions=self.completions)
+        self.chat_answers = []
 
     async def convert(self, **kwargs):
         self.calls.append(kwargs)
@@ -32,6 +34,13 @@ class FakeSarvam:
         if self.error:
             raise self.error
         return SimpleNamespace(transcript=self.transcript, request_id="r2")
+
+    async def completions(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        message = SimpleNamespace(content=self.chat_answers.pop(0))
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)], id="r3")
 
 
 @pytest.fixture
@@ -48,13 +57,46 @@ def speak(**changes):
 
 
 def send_clip(data=b"clip"):
-    return client.post("/transcribe", files={"audio": ("clip.m4a", data, "audio/x-m4a")})
+    return client.post("/transcribe", files={"audio": ("clip.wav", data, "audio/wav")})
+
+
+def answers(*labels):
+    items = [{"label": x, "text": f"{x} full line", "tone": "warm"} for x in labels]
+    return json.dumps({"suggestions": items})
+
+
+def suggest(**changes):
+    return client.post("/suggest", json={"heard": "चाय पियोगे?", "voice": "male"} | changes)
+
+
+def compose(**changes):
+    body = {"heard": "चाय पियोगे?", "voice": "male", "picks": ["Haan.", "Thodi der mein."]}
+    return client.post("/compose", json=body | changes)
+
+
+def labels(response):
+    return [item["label"] for item in response.json()["suggestions"]]
 
 
 def test_health():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_browsers_may_call_it():
+    asks = {"Origin": "https://example.com", "Access-Control-Request-Method": "POST"}
+    before = client.options("/speak", headers=asks | {"Access-Control-Request-Headers": "content-type"})
+    assert before.status_code == 200
+    assert before.headers["access-control-allow-origin"] == "*"
+
+
+def test_errors_are_readable_in_browsers(sarvam):
+    response = client.post(
+        "/transcribe", files={"audio": ("a.wav", b"", "audio/wav")}, headers={"Origin": "https://example.com"}
+    )
+    assert response.json() == {"error": "no_speech"}
+    assert response.headers["access-control-allow-origin"] == "*"
 
 
 def test_speak_returns_audio(sarvam):
@@ -159,3 +201,85 @@ def test_logs_have_no_user_text(sarvam, monkeypatch):
     assert [json.loads(line)["request_id"] for line in lines] == ["r1", "r2"]
     logged = "".join(lines)
     assert "warning\"" not in logged and "secret" not in logged and "\\u0916" not in logged
+
+
+def test_suggest(sarvam):
+    sarvam.chat_answers = [answers("Haan", "Nahi", "Baad mein", "Coffee?")]
+    history = [{"who": "user", "text": "Main theek hoon."}]
+    response = suggest(history=history, voice="female")
+    assert response.json()["suggestions"][0] == {
+        "label": "Haan",
+        "text": "Haan full line",
+        "tone": "warm",
+    }
+    assert len(sarvam.calls) == 1
+    messages = sarvam.calls[0]["messages"]
+    assert "karungi" in messages[0]["content"]
+    assert messages[-1]["content"] == "User: Main theek hoon.\nFamily: चाय पियोगे?"
+
+
+@pytest.mark.parametrize("first", ["{broken", "{}", "[]", '{"suggestions": [{"label": "Haan"}]}'])
+def test_suggest_tries_again_after_bad_json(sarvam, first):
+    sarvam.chat_answers = [first, answers("Haan", "Nahi", "Baad mein", "Coffee?")]
+    assert len(labels(suggest())) == 4
+
+
+def test_suggest_drops_repeats_and_old_labels(sarvam):
+    sarvam.chat_answers = [answers("Haan", "haan!", "Nahi", "Pata nahi"), answers("Kab?", "Nahi", "Chai")]
+    assert labels(suggest(avoid=["Pata nahi"])) == ["Haan", "Nahi", "Kab?", "Chai"]
+
+
+def test_suggest_gives_at_most_six(sarvam):
+    sarvam.chat_answers = [answers("a", "b", "c"), answers("d", "e", "f", "g")]
+    assert labels(suggest()) == ["a", "b", "c", "d", "e", "f"]
+
+
+def test_suggest_fails_when_nothing_is_usable(sarvam):
+    sarvam.chat_answers = ["", "nope"]
+    response = suggest()
+    assert (response.status_code, response.json()) == (502, {"error": "upstream_failed"})
+
+
+def test_compose(sarvam):
+    sarvam.chat_answers = [" Haan, par thodi der mein. "]
+    assert compose().json() == {"text": "Haan, par thodi der mein."}
+    assert "- Haan.\n- Thodi der mein." in sarvam.calls[0]["messages"][-1]["content"]
+
+
+def test_compose_keeps_questions_word_for_word(sarvam):
+    assert compose(picks=["Kab?", "Haan."]).json() == {"text": "Haan. Kab?"}
+    assert sarvam.calls == []
+    sarvam.chat_answers = ["Haan, par baad mein."]
+    response = compose(picks=["Haan.", "Kab?", "Baad mein."])
+    assert response.json() == {"text": "Haan, par baad mein. Kab?"}
+    assert "Kab?" not in sarvam.calls[0]["messages"][-1]["content"]
+
+
+def test_compose_needs_two_picks(sarvam):
+    assert compose(picks=["Haan."]).status_code == 422
+    assert sarvam.calls == []
+
+
+def test_hinglish_is_spoken_in_devanagari(sarvam):
+    sarvam.chat_answers = ["नहीं आऊँगा।"]
+    assert speak(text="Nahi aaunga.").status_code == 200
+    assert sarvam.calls[-1]["text"] == "<happy>नहीं आऊँगा।"
+
+
+@pytest.mark.parametrize("bad", ["आऊँगा।", ""])
+def test_lost_word_means_the_original_is_spoken(sarvam, bad):
+    sarvam.chat_answers = [bad]
+    speak(text="Nahi aaunga.")
+    assert sarvam.calls[-1]["text"] == "<happy>Nahi aaunga."
+
+
+def test_chat_errors_and_logs(sarvam, monkeypatch):
+    lines = []
+    monkeypatch.setattr(main.log, "info", lines.append)
+    sarvam.chat_answers = ["Haan, par baad mein."]
+    compose()
+    assert json.loads(lines[0])["request_id"] == "r3"
+    assert "baad" not in "".join(lines)
+    sarvam.error = ApiError(status_code=429, body="slow down")
+    for response in (suggest(), compose()):
+        assert (response.status_code, response.json()) == (429, {"error": "rate_limited"})
