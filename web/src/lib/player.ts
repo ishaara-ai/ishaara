@@ -5,6 +5,16 @@ import { toWav } from '@/lib/wav';
 let audio: HTMLAudioElement | null = null;
 let primed = false;
 
+/** Clips kept in memory, by their address. */
+const kept = new Map<string, string>();
+
+/** Downloads a clip now, so it plays at once later, even without internet. */
+export async function keep(url: string) {
+  if (kept.has(url)) return;
+  const response = await fetch(url);
+  if (response.ok) kept.set(url, URL.createObjectURL(await response.blob()));
+}
+
 /** Call during the tap, when the clip isn't ready yet. */
 export function prime() {
   audio ??= new Audio();
@@ -24,7 +34,7 @@ export function start(url: string, onEnd: (error?: Error) => void) {
   };
   player.onended = () => onEnd();
   player.onerror = fail;
-  player.src = url;
+  player.src = kept.get(url) ?? url;
   player.play().catch(fail);
   return () => {
     over = true;
