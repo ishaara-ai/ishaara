@@ -51,6 +51,27 @@ export const Fonts = Platform.select({
   },
 });
 
+/** The talk screen. It has one look in light and dark mode for now. */
+export const Palette = {
+  ink: '#10131F',
+  inkSoft: '#4A5068',
+  onIndigo: '#FFFFFF',
+  indigo: '#26309B',
+  recording: '#D5303E',
+  bar: '#2B2F45',
+  card: 'rgba(255, 255, 255, 0.9)',
+  cardEdge: '#FFFFFF',
+  gradient: 'linear-gradient(180deg, #FFFFFF 0%, #FBFBFE 24%, #B9BDE3 52%, #3B46A8 80%, #26309B 100%)',
+} as const;
+
+/** Each name is one loaded font file, so set these instead of `fontWeight`. */
+export const Type = {
+  heading: 'Outfit_400Regular',
+  label: 'Outfit_500Medium',
+  /** For what people say. Android fills in Indian scripts from Noto Sans. */
+  speech: 'OpenSans_400Regular',
+} as const;
+
 export const Spacing = {
   half: 2,
   one: 4,
