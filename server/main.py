@@ -9,12 +9,16 @@ from functools import lru_cache
 from typing import Literal
 
 import httpx
+from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sarvamai import AsyncSarvamAI
 from sarvamai.core.api_error import ApiError
 from starlette.formparsers import MultiPartParser
+
+# Local development only. On Vercel the key is a real environment variable.
+load_dotenv()
 
 # Clips must never touch the disk, so keep anything we accept in memory.
 MAX_CLIP_BYTES = 4 * 1024 * 1024

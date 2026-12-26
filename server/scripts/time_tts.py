@@ -12,8 +12,11 @@ import statistics
 import time
 from pathlib import Path
 
+from dotenv import load_dotenv
 from sarvamai import AsyncSarvamAI
 from sarvamai.core.api_error import ApiError
+
+load_dotenv()
 
 LINES = [
     "हाँ बेटा, खा लिया!",
