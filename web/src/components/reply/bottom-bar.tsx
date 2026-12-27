@@ -1,19 +1,23 @@
-import { ChevronIcon, VoiceIcon } from '@/components/ui/icons';
+import { ChevronIcon, WaveIcon } from '@/components/ui/icons';
+import { useWords } from '@/hooks/use-stored';
 
 const BAR =
-  'sheet-in mx-3.5 mb-[max(1.125rem,env(safe-area-inset-bottom))] flex shrink-0 items-center gap-3 rounded-3xl bg-reply-bg text-reply-text wide:m-6 wide:w-[440px] wide:self-end';
+  'slide-up mx-3.5 mb-[max(1.125rem,env(safe-area-inset-bottom))] flex shrink-0 items-center gap-3 wide:m-6 wide:w-[440px] wide:self-end';
 
 /** Small on purpose: the user keeps reading the talk while the phone speaks. */
 export function SpeakingBar({ text, onStop }: { text: string; onStop: () => void }) {
+  const words = useWords();
   return (
-    <div role="status" className={`${BAR} min-h-29 py-3 pr-3 pl-4`}>
-      <VoiceIcon moving className="size-10" />
-      <p className="line-clamp-4 flex-1 text-xl leading-7 font-semibold">{text}</p>
+    <div
+      role="status"
+      className={`${BAR} min-h-28 rounded-[40px] bg-voice py-3.5 pr-3.5 pl-5 text-ink`}>
+      <WaveIcon moving className="size-8.5" />
+      <p className="line-clamp-4 min-w-0 flex-1 text-[22px] leading-7 font-semibold">{text}</p>
       <button
         type="button"
         onClick={onStop}
-        className="size-20 shrink-0 cursor-pointer touch-manipulation rounded-full bg-reply-text text-[21px] font-semibold text-talk-latest active:opacity-75">
-        Stop
+        className="press min-h-20 min-w-20 shrink-0 touch-manipulation rounded-full bg-ink px-3 text-lg font-semibold text-text">
+        {words.stop}
       </button>
     </div>
   );
@@ -21,18 +25,17 @@ export function SpeakingBar({ text, onStop }: { text: string; onStop: () => void
 
 /** A reply that was folded away. */
 export function WaitingBar({ text, onOpen }: { text: string; onOpen: () => void }) {
+  const words = useWords();
   return (
     <button
       type="button"
       onClick={onOpen}
-      className={`${BAR} min-h-24 cursor-pointer touch-manipulation justify-between px-4.5 py-2.5 text-left`}>
-      <span className="min-w-0 flex-1">
-        <span className="block text-lg leading-7 font-medium text-reply-text-soft">
-          Your reply is waiting
-        </span>
-        <span className="block truncate text-[22px] leading-8 font-semibold">{text}</span>
+      className={`press ${BAR} min-h-25 touch-manipulation justify-between rounded-[36px] border-[2.5px] border-text px-6 py-3 text-left`}>
+      <span className="min-w-0 flex-1 text-lg leading-[26px] font-medium text-text-2">
+        {words.replyWaiting}
+        <b className="block truncate text-[22px] leading-8 font-semibold text-text">{text}</b>
       </span>
-      <ChevronIcon up />
+      <ChevronIcon up className="size-7.5 text-text-1" />
     </button>
   );
 }

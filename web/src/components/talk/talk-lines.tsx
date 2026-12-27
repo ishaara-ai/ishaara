@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 
+import { useWords } from '@/hooks/use-stored';
 import type { TurnState } from '@/lib/talk/turn';
 
 type TalkLinesProps = {
@@ -10,36 +11,36 @@ type TalkLinesProps = {
   onReply: (id: number) => void;
 };
 
-// Newest first. Older lines get smaller and lighter, but stay easy to read.
-const LARGE = [
-  'text-[42px] leading-[51px] font-semibold text-talk-latest',
-  'text-[29px] leading-[38px] font-medium text-talk-older-1',
-  'text-[25px] leading-[33px] text-talk-older-2',
-  'text-2xl leading-[31px] text-talk-older-3',
-];
-const CALM = [
-  'text-[27px] leading-[35px] font-medium text-talk-older-1',
-  'text-2xl leading-[31px] text-talk-older-2',
-  'text-2xl leading-[31px] text-talk-older-3',
+// A long line gets a smaller size, so that it fits on the screen with the talk before it.
+const NEWEST = [
+  { upTo: 38, large: 'text-[42px] leading-[51px] short:text-[34px] short:leading-[42px]', calm: 'text-[26px] leading-[34px]' },
+  { upTo: 85, large: 'text-[32px] leading-[41px] short:text-[28px] short:leading-9', calm: 'text-[26px] leading-[34px]' },
+  { upTo: Infinity, large: 'text-[26px] leading-[35px]', calm: 'text-[22px] leading-[30px]' },
 ];
 
-/** A long line has to fit on the screen at once. */
-function sizeOf(calm: boolean, age: number, text: string) {
-  if (!calm && age === 0 && text.length > 70)
-    return 'text-[31px] leading-[41px] font-semibold text-talk-latest';
-  const sizes = calm ? CALM : LARGE;
-  return sizes[Math.min(age, sizes.length - 1)];
+/** The newest line is the largest. Older ones are lighter, but stay easy to read. */
+function styleOf(calm: boolean, age: number, { text, own }: { text: string; own?: boolean }) {
+  if (age === 0) {
+    const size = NEWEST.find(({ upTo }) => text.length <= upTo)!;
+    return `${calm ? size.calm : size.large} font-semibold ${own ? 'text-voice' : 'text-text'}`;
+  }
+  const size =
+    age === 1 && !calm && text.length <= 60
+      ? 'text-[26px] leading-[35px]'
+      : 'text-[22px] leading-[30px]';
+  if (own) return `${size} font-medium text-voice`;
+  return age === 1 ? `${size} font-medium text-text-1` : `${size} text-text-2`;
 }
 
-/** Everything said, newest last. Tapping a family line starts a reply to it. */
+/** Everything said, newest last. Tapping a line replies to it, or adds to it if it's the user's. */
 export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
-  const { pending, live, target, panel } = state;
+  const { pending, live, target } = state;
+  const words = useWords();
   const box = useRef<HTMLDivElement>(null);
   // False while the user has scrolled up to read something older.
   const following = useRef(true);
-  // The line being answered is shown in the sheet instead.
-  const lines =
-    panel === 'closed' ? state.lines : state.lines.filter((line) => line.id !== target?.id);
+  // While it's being answered, that line is shown in the sheet instead.
+  const lines = calm ? state.lines.filter((line) => line.id !== target?.id) : state.lines;
 
   const follow = useEffectEvent(() => {
     const element = box.current;
@@ -60,30 +61,25 @@ export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
       onScroll={({ currentTarget: { scrollTop, scrollHeight, clientHeight } }) => {
         following.current = scrollHeight - scrollTop - clientHeight < 40;
       }}
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pb-3">
-      <div aria-live="polite" className="mt-auto flex flex-col gap-2.5">
-        {listening && state.lines.length === 0 && !pending && live.length === 0 && (
-          <p className="px-2.5 text-[27px] leading-[37px] font-medium text-talk-older-1">
-            Talk normally. The words will show here.
-          </p>
-        )}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto mask-t-from-[calc(100%-34px)] mask-t-to-100% px-3.5 pt-6 pb-3.5">
+      {listening && state.lines.length === 0 && !pending && live.length === 0 && (
+        <p className="m-auto text-center text-[26px] leading-9 font-medium text-text-2 short:text-[22px]">
+          {words.quiet}
+        </p>
+      )}
+      <div aria-live="polite" className={`mt-auto flex flex-col ${calm ? 'gap-1.5' : 'gap-3'}`}>
         {lines.map((line, index) => {
-          // The user knows what they said, so their own line is never the largest.
-          const age = lines.length + live.length - 1 - index + (line.who === 'user' ? 1 : 0);
-          const size = `text-pretty ${sizeOf(calm, age, line.text)}`;
-          return line.who === 'user' ? (
-            <p key={line.id} className={`px-2.5 ${size}`}>
-              <span className="block text-lg leading-6 font-medium text-talk-older-2">
-                You said
-              </span>
-              {line.text}
-            </p>
-          ) : (
+          const own = line.who === 'user';
+          const age = lines.length + live.length - 1 - index;
+          return (
             <button
               key={line.id}
               type="button"
               onClick={() => onReply(line.id)}
-              className={`cursor-pointer touch-manipulation rounded-xl px-2.5 py-0.5 text-left active:bg-talk-raised ${size}`}>
+              className={`shrink-0 touch-manipulation rounded-xl px-2.5 py-0.5 text-left text-pretty active:bg-sheet ${styleOf(calm, age, { text: line.text, own })}`}>
+              {own && lines[index - 1]?.who !== 'user' && (
+                <span className="block text-lg leading-[25px] font-medium">{words.youSaid}</span>
+              )}
               {line.text}
             </button>
           );
@@ -93,17 +89,24 @@ export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
           <p
             key={id}
             aria-hidden
-            className={`px-2.5 py-0.5 text-pretty opacity-70 ${sizeOf(calm, live.length - 1 - index, text)}`}>
-            {text}
+            className={`px-2.5 py-0.5 text-pretty ${styleOf(calm, live.length - 1 - index, { text })}`}>
+            <span className="opacity-75">{text}</span>
+            {index === live.length - 1 && <Cursor />}
           </p>
         ))}
         {pending > live.length && (
-          <p className="px-2.5 text-xl leading-8 font-medium text-talk-older-2">
-            Writing it down
-            <span aria-hidden className="ml-2 inline-block h-5 w-[3px] animate-pulse bg-talk-latest align-[-3px]" />
+          <p aria-hidden className="px-2.5 text-[26px] leading-[35px]">
+            <Cursor />
           </p>
         )}
       </div>
     </div>
+  );
+}
+
+/** Marks where the next words will be. */
+function Cursor() {
+  return (
+    <span className="ml-1.5 inline-block h-[0.8em] w-1 animate-pulse rounded-full bg-listen align-[-0.08em]" />
   );
 }

@@ -57,10 +57,10 @@ function loadWorklet(audio: AudioContext) {
   return worklet;
 }
 
-/** Opening the mic is how a browser asks. Resolves with what went wrong, or null if it opened. */
-export async function askForMic(): Promise<string | null> {
+/** Opening the mic is how a browser asks. Resolves with false if there is no mic we may use. */
+export async function askForMic(): Promise<boolean> {
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
-    return "This browser can't use the mic. Please open Ishaara in Chrome or Safari.";
+    return false;
   }
   // Safari only allows this during the tap, so it comes before anything slow.
   context ??= new AudioContext();
@@ -71,12 +71,11 @@ export async function askForMic(): Promise<string | null> {
       // Echo cancelling makes phones play quietly, and the mic is off while we speak anyway.
       audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true },
     });
-    return null;
+    return true;
   } catch (error) {
     const name = error instanceof DOMException ? error.name : '';
-    if (name === 'NotFoundError') return "Couldn't find a mic on this device.";
-    if (name !== 'NotAllowedError') throw error;
-    return 'Ishaara needs the mic to hear what people say. Allow the microphone for this site in your browser settings, then tap the mic again.';
+    if (name !== 'NotAllowedError' && name !== 'NotFoundError') throw error;
+    return false;
   }
 }
 

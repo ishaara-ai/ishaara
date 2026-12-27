@@ -1,14 +1,22 @@
 import type { ComponentProps } from 'react';
 
 const KINDS = {
-  /** Orange is only for what makes the phone speak. */
-  voice: 'border-voice bg-voice text-on-voice font-semibold',
-  solid: 'border-reply-text bg-reply-text text-talk-latest font-semibold',
-  line: 'border-reply-text bg-transparent text-reply-text font-medium',
-  field: 'border-reply-text bg-reply-field text-reply-text font-medium',
-  /** The next two are for the navy background. */
-  light: 'border-talk-latest bg-talk-latest text-reply-text font-semibold',
-  outline: 'border-talk-older-3 bg-transparent text-talk-older-1 font-medium',
+  /** The one next step. */
+  main: 'bg-text text-ink font-semibold',
+  plain: 'bg-surface text-text font-medium',
+  /** What the user picked. */
+  picked: 'bg-picked text-ink font-semibold',
+  /** Yellow is only for the user's voice. */
+  voice: 'bg-voice text-ink font-semibold',
+  bare: 'text-text font-medium',
+};
+
+const OFF = {
+  main: 'disabled:bg-sheet disabled:text-text-2',
+  plain: 'disabled:opacity-50',
+  picked: '',
+  voice: 'disabled:bg-sheet disabled:text-text-2 disabled:ring-2 disabled:ring-surface disabled:ring-inset',
+  bare: 'disabled:text-text-3',
 };
 
 type ButtonProps = ComponentProps<'button'> & { kind: keyof typeof KINDS };
@@ -17,8 +25,12 @@ export function Button({ kind, className = '', ...props }: ButtonProps) {
   return (
     <button
       type="button"
-      className={`min-h-13 touch-manipulation border-2 leading-tight not-disabled:cursor-pointer active:not-disabled:opacity-75 disabled:border-dashed disabled:border-reply-text-soft disabled:bg-transparent disabled:text-reply-text-soft ${KINDS[kind]} ${className}`}
+      className={`press touch-manipulation leading-tight ${KINDS[kind]} ${OFF[kind]} ${className}`}
       {...props}
     />
   );
 }
+
+/** For a button beside the text box. A press would otherwise close the keyboard and move it away. */
+export const keepKeyboard: ComponentProps<'button'>['onMouseDown'] = (event) =>
+  event.preventDefault();
