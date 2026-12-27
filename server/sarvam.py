@@ -5,6 +5,7 @@ import logging
 import os
 import sys
 import time
+from contextlib import suppress
 from functools import lru_cache
 
 import httpx
@@ -52,6 +53,14 @@ def sarvam_key() -> str:
 @lru_cache
 def get_sarvam() -> AsyncSarvamAI:
     return AsyncSarvamAI(api_subscription_key=sarvam_key())
+
+
+def warm_up() -> None:
+    """Building the client and loading its parts takes most of a second, the first time only."""
+    with suppress(AppError):
+        sarvam = get_sarvam()
+        # The SDK loads each of these when it is first looked at.
+        _ = sarvam.speech_to_text, sarvam.chat, sarvam.text_to_speech
 
 
 def log_call(name: str, started: float, **details) -> int:

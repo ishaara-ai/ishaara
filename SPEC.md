@@ -91,7 +91,7 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 
 It returns MP3 bytes. Pro and Flash both support MP3.
 
-**`GET /health`** returns 200 and doesn't call Sarvam.
+**`GET /health`** returns 200 and doesn't call Sarvam. It sets up the Sarvam client, so the first phrase doesn't wait for that.
 
 **Errors** use `{ "error": "<code>" }`:
 

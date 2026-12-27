@@ -11,7 +11,7 @@ from starlette.formparsers import MultiPartParser
 
 import replies
 import speech
-from sarvam import FAST_OPTIONS, SPEECH_TO_TEXT, AppError, call_sarvam, get_sarvam
+from sarvam import FAST_OPTIONS, SPEECH_TO_TEXT, AppError, call_sarvam, get_sarvam, warm_up
 
 # Clips must never touch the disk, so keep anything we accept in memory.
 MAX_CLIP_BYTES = 4 * 1024 * 1024
@@ -57,6 +57,8 @@ class SpeakRequest(BaseModel):
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    # The app calls this when it opens, so get ready now rather than when the first phrase arrives.
+    warm_up()
     return {"status": "ok"}
 
 
