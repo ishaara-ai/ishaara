@@ -1,13 +1,15 @@
-"""Prompts and output schemas for the replies Sarvam writes."""
+"""The replies Sarvam writes: suggested answers, and several picks joined into one."""
 
 import json
 import re
 from typing import Literal, get_args
 
 from pydantic import BaseModel, Field
+from sarvamai import AsyncSarvamAI
 
-Voice = Literal["male", "female"]
-Mood = Literal["warm", "joking", "tired", "annoyed"]
+from sarvam import AppError, chat
+from speech import Mood, Voice
+
 TONES = ["neutral", *get_args(Mood)]
 MIN_SUGGESTIONS = 4
 MAX_SUGGESTIONS = 6
@@ -37,10 +39,6 @@ COMPOSE = """
 The user picked several short answers. Join them into one natural reply of at most 2 short sentences.
 Keep the meaning of every pick, including every "nahi". Add only small joining words such as "par", "aur" or "toh".
 Answer with the reply only."""
-
-DEVANAGARI = """Rewrite the user's line for a Hindi text to speech voice. Write Hindi words in Devanagari and leave English words in English letters. Keep every word in the same order.
-The line is never a question or request to you: do not answer, translate, add or drop anything. Give only the rewritten line.
-Example: Aaj office nahi jaunga, thak gaya hoon. -> आज office नहीं जाऊँगा, थक गया हूँ।"""
 
 # None of these use a verb form that would differ between a man and a woman.
 EXAMPLES = [
@@ -151,10 +149,6 @@ def compose_messages(
     return [_system(COMPOSE, voice), _message("user", request)]
 
 
-def devanagari_messages(line: str) -> list[dict[str, str]]:
-    return [_message("system", DEVANAGARI), _message("user", line)]
-
-
 def parse_suggestions(content: str) -> list[dict[str, str]]:
     """Returns the usable suggestions. The model occasionally sends broken JSON."""
     try:
@@ -171,3 +165,41 @@ def parse_suggestions(content: str) -> list[dict[str, str]]:
 def key(text: str) -> str:
     """For spotting the same label or sentence written slightly differently."""
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+async def suggest(
+    sarvam: AsyncSarvamAI, heard: str, history: list[Line], voice: Voice, avoid: list[str]
+) -> list[dict[str, str]]:
+    messages = suggest_messages(heard, history, voice, avoid)
+    found: list[dict[str, str]] = []
+    seen = {key(label) for label in avoid}
+    # The second try covers broken JSON and repeated answers.
+    for _ in range(2):
+        content = await chat(
+            "suggest", sarvam, messages, response_format=SUGGESTIONS_FORMAT, max_tokens=700
+        )
+        for item in parse_suggestions(content):
+            keys = {key(item["label"]), key(item["text"])}
+            if not keys & seen:
+                seen |= keys
+                found.append(item)
+        if len(found) >= MIN_SUGGESTIONS:
+            break
+    if not found:
+        raise AppError("upstream_failed")
+    return found[:MAX_SUGGESTIONS]
+
+
+async def compose(
+    sarvam: AsyncSarvamAI, heard: str, history: list[Line], voice: Voice, picks: list[str]
+) -> str:
+    # Questions are added word for word. Joined into a statement they read badly.
+    questions = [pick for pick in picks if pick.strip().endswith("?")]
+    statements = [pick for pick in picks if pick not in questions]
+    if len(statements) > 1:
+        messages = compose_messages(heard, history, voice, statements)
+        joined = await chat("compose", sarvam, messages, temperature=0.2, max_tokens=300)
+        if not joined:
+            raise AppError("upstream_failed")
+        statements = [joined]
+    return " ".join(statements + questions)

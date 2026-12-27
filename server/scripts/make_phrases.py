@@ -8,7 +8,8 @@ import asyncio
 import base64
 from pathlib import Path
 
-import main
+from sarvam import get_sarvam
+from speech import synthesize
 
 OUT = Path(__file__).parents[2] / "app" / "assets" / "phrases"
 PHRASES = {
@@ -20,10 +21,10 @@ PHRASES = {
 
 async def run() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    sarvam = main.get_sarvam()
+    sarvam = get_sarvam()
     for name, lines in PHRASES.items():
         for voice, line in lines.items():
-            result = await main.synthesize(sarvam, line, voice, "pro")
+            result = await synthesize(sarvam, line, voice, "pro")
             audio = base64.b64decode(result.audios[0])
             (OUT / f"{name}-{voice}.mp3").write_bytes(audio)
             print(f"{name}-{voice}: {len(audio)} bytes")

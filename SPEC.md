@@ -44,7 +44,12 @@ The PRD says what we're building and why. This says how, in what order, and how 
 
 ```text
 app/       Expo app
-server/    FastAPI backend, tests and the reply-quality script
+server/    FastAPI backend and its tests
+  main.py      The app and its routes
+  replies.py   Suggesting answers and joining picks
+  speech.py    Turning a line into the user's voice
+  sarvam.py    The Sarvam client, errors and logs
+  scripts/     Makes the saved phrases, times the voices
 SPEC.md    This file
 ```
 

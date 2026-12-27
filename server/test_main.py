@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
 import main
+from sarvam import get_sarvam
 
 client = TestClient(main.app)
 
@@ -46,7 +47,7 @@ class FakeSarvam:
 @pytest.fixture
 def sarvam():
     fake = FakeSarvam()
-    main.app.dependency_overrides[main.get_sarvam] = lambda: fake
+    main.app.dependency_overrides[get_sarvam] = lambda: fake
     yield fake
     main.app.dependency_overrides.clear()
 
@@ -188,19 +189,17 @@ def test_sarvam_errors(sarvam, error, status, code):
 
 def test_missing_key(monkeypatch):
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
-    main.get_sarvam.cache_clear()
+    get_sarvam.cache_clear()
     response = speak()
     assert (response.status_code, response.json()) == (502, {"error": "upstream_failed"})
 
 
-def test_logs_have_no_user_text(sarvam, monkeypatch):
-    lines = []
-    monkeypatch.setattr(main.log, "info", lines.append)
+def test_logs_have_no_user_text(sarvam, logged):
     speak()
     send_clip()
-    assert [json.loads(line)["request_id"] for line in lines] == ["r1", "r2"]
-    logged = "".join(lines)
-    assert "warning\"" not in logged and "secret" not in logged and "\\u0916" not in logged
+    assert [json.loads(line)["request_id"] for line in logged] == ["r1", "r2"]
+    text = "".join(logged)
+    assert "warning\"" not in text and "secret" not in text and "\\u0916" not in text
 
 
 def test_suggest(sarvam):
@@ -273,13 +272,11 @@ def test_lost_word_means_the_original_is_spoken(sarvam, bad):
     assert sarvam.calls[-1]["text"] == "<happy>Nahi aaunga."
 
 
-def test_chat_errors_and_logs(sarvam, monkeypatch):
-    lines = []
-    monkeypatch.setattr(main.log, "info", lines.append)
+def test_chat_errors_and_logs(sarvam, logged):
     sarvam.chat_answers = ["Haan, par baad mein."]
     compose()
-    assert json.loads(lines[0])["request_id"] == "r3"
-    assert "baad" not in "".join(lines)
+    assert json.loads(logged[0])["request_id"] == "r3"
+    assert "baad" not in "".join(logged)
     sarvam.error = ApiError(status_code=429, body="slow down")
     for response in (suggest(), compose()):
         assert (response.status_code, response.json()) == (429, {"error": "rate_limited"})
