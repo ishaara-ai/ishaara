@@ -16,13 +16,16 @@ export function TypeSheet({ conversation }: { conversation: Conversation }) {
   const { state, dispatch, speakNow } = conversation;
   const replying = state.target !== null;
   const editing = state.panel === 'editing';
-  const [text, setText] = useState(
+  const [initial] = useState(
     () => (replying && !editing ? ownWords(state) : state.draft?.text) ?? ''
   );
+  const [text, setText] = useState(initial);
   const words = text.trim();
 
   /** Keeps what was typed, so folding the sheet never loses it. */
   function keep() {
+    // Saving the same words again would undo the answers they were joined from.
+    if (words === initial.trim()) return;
     dispatch({ type: replying && !editing ? 'typed' : 'edited', text });
   }
 
@@ -38,12 +41,9 @@ export function TypeSheet({ conversation }: { conversation: Conversation }) {
   }
 
   function fold() {
-    if (replying) {
-      dispatch({ type: 'show', panel: 'reply' });
-    } else {
-      keep();
-      dispatch({ type: 'fold' });
-    }
+    // Only "Use this sentence" can clear a sentence. Folding an empty box leaves it as it was.
+    if (!editing || words) keep();
+    dispatch(replying ? { type: 'show', panel: 'reply' } : { type: 'fold' });
   }
 
   function onKeyDown(event: KeyboardEvent) {
