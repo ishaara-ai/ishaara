@@ -34,8 +34,8 @@ export type TurnState = {
   settled: number;
   history: Line[];
   suggestions: Suggestion[];
-  /** Every label shown for this question, so "More" can offer new ones. */
-  shown: string[];
+  /** Every answer shown for this question, so "More" can offer new ones. */
+  shown: Suggestion[];
   /** What the suggestions answer. It can be behind `heard` while the user is choosing. */
   question: string;
   /** True while new suggestions are needed. */
@@ -249,18 +249,16 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
         pending: state.pending - 1,
         problem: action.problem ?? state.problem,
       };
-    case 'suggested': {
-      const labels = action.suggestions.map((suggestion) => suggestion.label);
+    case 'suggested':
       return {
         ...state,
         suggestions: action.suggestions,
-        shown: state.more ? [...state.shown, ...labels] : labels,
+        shown: state.more ? [...state.shown, ...action.suggestions] : action.suggestions,
         question: action.heard,
         wanted: false,
         more: false,
         problem: null,
       };
-    }
     case 'suggestFailed':
       return { ...state, wanted: false, problem: { message: action.message, fix: 'retry' } };
     case 'more':

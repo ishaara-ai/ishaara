@@ -1,6 +1,7 @@
 """The app and its routes. The work behind them is in the other modules."""
 
 import base64
+from typing import Annotated
 
 from fastapi import Depends, FastAPI, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,8 +43,10 @@ class Turn(BaseModel):
 
 
 class SuggestRequest(Turn):
-    # Labels already shown for this question.
-    avoid: list[str] = Field(default=[], max_length=30)
+    # Answers already shown for this question. The Android app sends only their labels.
+    avoid: list[replies.Suggestion | Annotated[str, Field(max_length=500)]] = Field(
+        default=[], max_length=30
+    )
 
 
 class ComposeRequest(Turn):

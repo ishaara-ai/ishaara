@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
 import main
+import replies
 from sarvam import get_sarvam
 
 client = TestClient(main.app)
@@ -226,6 +227,62 @@ def test_suggest_tries_again_after_bad_json(sarvam, first):
 def test_suggest_drops_repeats_and_old_labels(sarvam):
     sarvam.chat_answers = [answers("Haan", "haan!", "Nahi", "Pata nahi"), answers("Kab?", "Nahi", "Chai")]
     assert labels(suggest(avoid=["Pata nahi"])) == ["Haan", "Nahi", "Kab?", "Chai"]
+
+
+def shown(*names):
+    return json.loads(answers(*names))["suggestions"]
+
+
+def test_more_shows_the_model_its_own_answers(sarvam):
+    sarvam.chat_answers = [answers("Kab?", "Chai", "Thak gaya")]
+    old = shown("Haan", "Nahi")
+    # 3 new ones are enough, so it isn't asked twice.
+    assert labels(suggest(avoid=old)) == ["Kab?", "Chai", "Thak gaya"]
+    [call] = sarvam.calls
+    question, reply, request = call["messages"][-3:]
+    assert question == {"role": "user", "content": "Family: चाय पियोगे?"}
+    assert (reply["role"], json.loads(reply["content"])) == ("assistant", {"suggestions": old})
+    assert request == {"role": "user", "content": replies.MORE.format(heard="चाय पियोगे?")}
+    schema = call["response_format"]["json_schema"]["schema"]["properties"]["suggestions"]
+    assert (schema["minItems"], schema["maxItems"]) == (3, 5)
+
+
+def test_more_works_with_only_labels(sarvam):
+    sarvam.chat_answers = [answers("Haan", "Kab?", "Chai", "Thak gaya")]
+    assert labels(suggest(avoid=["Haan", "Nahi"])) == ["Kab?", "Chai", "Thak gaya"]
+    assert "Nahi" in sarvam.calls[0]["messages"][-2]["content"]
+
+
+def test_more_never_repeats_a_sentence_under_a_new_label(sarvam):
+    again = json.dumps({"suggestions": [{"label": "Ji", "text": "haan full line.", "tone": "warm"}]})
+    sarvam.chat_answers = [again, again]
+    response = suggest(avoid=shown("Haan"))
+    assert (response.status_code, response.json()) == (422, {"error": "nothing_new"})
+
+
+@pytest.mark.parametrize(
+    ("heard", "text", "kept"),
+    [
+        ("आज दर्द कैसा है?", "Maine dawai le li hai.", False),
+        ("आज दर्द कैसा है?", "Dawa leni hai kya?", True),
+        ("दवाई ली?", "Maine dawai le li hai.", True),
+    ],
+)
+def test_more_never_claims_a_medicine_nobody_mentioned(sarvam, heard, text, kept):
+    item = {"label": "Le li", "text": text, "tone": "neutral"}
+    others = json.loads(answers("Kam hai", "Zyada hai", "Pata nahi"))["suggestions"]
+    sarvam.chat_answers = [json.dumps({"suggestions": [item, *others]})]
+    found = labels(suggest(heard=heard, avoid=shown("Theek hai")))
+    assert ("Le li" in found) is kept
+
+
+def test_the_first_answers_are_asked_for_as_before(sarvam):
+    sarvam.chat_answers = [answers("Haan", "Nahi", "Baad mein", "Coffee?")]
+    suggest()
+    [call] = sarvam.calls
+    assert call["messages"][-1]["content"] == "Family: चाय पियोगे?"
+    schema = call["response_format"]["json_schema"]["schema"]["properties"]["suggestions"]
+    assert (schema["minItems"], schema["maxItems"]) == (4, 6)
 
 
 def test_suggest_gives_at_most_six(sarvam):

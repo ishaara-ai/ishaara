@@ -13,6 +13,9 @@ from speech import Mood, Voice
 TONES = ["neutral", *get_args(Mood)]
 MIN_SUGGESTIONS = 4
 MAX_SUGGESTIONS = 6
+# More asks for fewer. Most questions have only so many answers, and padding brings made-up facts.
+MIN_MORE = 3
+MAX_MORE = 5
 
 PERSON = {
     "male": ("a man", '"karunga" and "raha hoon"'),
@@ -39,6 +42,12 @@ COMPOSE = """
 The user picked several short answers. Join them into one natural reply of at most 2 short sentences.
 Keep the meaning of every pick, including every "nahi". Add only small joining words such as "par", "aur" or "toh".
 Answer with the reply only."""
+
+# Repeats what family said, or the model sometimes answers one of the examples instead.
+MORE = """Family: {heard}
+The user wants to say something else to this. Give 3 to 5 other answers.
+Each must mean something different from the answers you just gave, not the same thing in other words.
+The rules still hold. Above all, never add a fact nobody mentioned, such as a medicine, a symptom or a place."""
 
 # None of these use a verb form that would differ between a man and a woman.
 EXAMPLES = [
@@ -72,44 +81,56 @@ EXAMPLES = [
     ),
 ]
 
-SUGGESTIONS_FORMAT = {
-    "type": "json_schema",
-    "json_schema": {
-        "name": "suggestions",
-        "strict": True,
-        "schema": {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["suggestions"],
-            "properties": {
-                "suggestions": {
-                    "type": "array",
-                    "minItems": MIN_SUGGESTIONS,
-                    "maxItems": MAX_SUGGESTIONS,
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": False,
-                        "required": ["label", "text", "tone"],
-                        # The patterns keep labels to 2 words and Devanagari off the buttons.
-                        "properties": {
-                            "label": {
-                                "type": "string",
-                                "pattern": "^[A-Za-z0-9'-]+( [A-Za-z0-9'-]+)?[?]?$",
+MEDICINE = re.compile(
+    r"\b(?:dawa|dava|goli|tablet|medicine|injection|syrup)|दवा|गोली|टैबलेट|इंजेक्शन", re.I
+)
+
+
+def suggestions_format(fewest: int, most: int) -> dict:
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "suggestions",
+            "strict": True,
+            "schema": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["suggestions"],
+                "properties": {
+                    "suggestions": {
+                        "type": "array",
+                        "minItems": fewest,
+                        "maxItems": most,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": ["label", "text", "tone"],
+                            # The patterns keep labels to 2 words and Devanagari off the buttons.
+                            "properties": {
+                                "label": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9'-]+( [A-Za-z0-9'-]+)?[?]?$",
+                                },
+                                "text": {"type": "string", "pattern": "^[A-Za-z0-9 ,.?!'-]+$"},
+                                "tone": {"type": "string", "enum": TONES},
                             },
-                            "text": {"type": "string", "pattern": "^[A-Za-z0-9 ,.?!'-]+$"},
-                            "tone": {"type": "string", "enum": TONES},
                         },
-                    },
-                }
+                    }
+                },
             },
         },
-    },
-}
+    }
 
 
 class Line(BaseModel):
     who: Literal["family", "user"]
     text: str = Field(max_length=2000)
+
+
+class Suggestion(BaseModel):
+    label: str = Field(max_length=500)
+    text: str = Field(max_length=500)
+    tone: Literal["neutral"] | Mood
 
 
 def _message(role: str, content: str) -> dict[str, str]:
@@ -127,17 +148,19 @@ def _conversation(heard: str, history: list[Line]) -> str:
 
 
 def suggest_messages(
-    heard: str, history: list[Line], voice: Voice, avoid: list[str]
+    heard: str, history: list[Line], voice: Voice, shown: list[Suggestion]
 ) -> list[dict[str, str]]:
     messages = [_system(SUGGEST, voice)]
     for question, answers in EXAMPLES:
         items = [{"label": label, "text": text, "tone": tone} for label, text, tone in answers]
         messages.append(_message("user", f"Family: {question}"))
         messages.append(_message("assistant", json.dumps({"suggestions": items})))
-    request = _conversation(heard, history)
-    if avoid:
-        request += "\n\nAlready offered, so give different answers: " + ", ".join(avoid)
-    messages.append(_message("user", request))
+    messages.append(_message("user", _conversation(heard, history)))
+    if shown:
+        # Given as the model's own last reply. When they were only listed, it repeated them all.
+        items = [answer.model_dump() for answer in shown]
+        messages.append(_message("assistant", json.dumps({"suggestions": items})))
+        messages.append(_message("user", MORE.format(heard=heard)))
     return messages
 
 
@@ -167,27 +190,47 @@ def key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+def claims_medicine(text: str, said: str) -> bool:
+    """Whether an answer states something about medicine when nobody brought it up."""
+    return bool(MEDICINE.search(text)) and not text.endswith("?") and not MEDICINE.search(said)
+
+
 async def suggest(
-    sarvam: AsyncSarvamAI, heard: str, history: list[Line], voice: Voice, avoid: list[str]
+    sarvam: AsyncSarvamAI,
+    heard: str,
+    history: list[Line],
+    voice: Voice,
+    avoid: list[Suggestion | str],
 ) -> list[dict[str, str]]:
-    messages = suggest_messages(heard, history, voice, avoid)
+    # The Android app sends only labels.
+    shown = [
+        Suggestion(label=item, text=item, tone="neutral") if isinstance(item, str) else item
+        for item in avoid
+    ]
+    fewest, most = (MIN_MORE, MAX_MORE) if shown else (MIN_SUGGESTIONS, MAX_SUGGESTIONS)
+    messages = suggest_messages(heard, history, voice, shown)
+    answer_format = suggestions_format(fewest, most)
     found: list[dict[str, str]] = []
-    seen = {key(label) for label in avoid}
+    seen = {key(text) for answer in shown for text in (answer.label, answer.text)}
+    said = _conversation(heard, history)
     # The second try covers broken JSON and repeated answers.
     for _ in range(2):
         content = await chat(
-            "suggest", sarvam, messages, response_format=SUGGESTIONS_FORMAT, max_tokens=700
+            "suggest", sarvam, messages, response_format=answer_format, max_tokens=700
         )
         for item in parse_suggestions(content):
+            # Running out of ideas, it sometimes says the user took a medicine.
+            if shown and claims_medicine(item["text"], said):
+                continue
             keys = {key(item["label"]), key(item["text"])}
             if not keys & seen:
                 seen |= keys
                 found.append(item)
-        if len(found) >= MIN_SUGGESTIONS:
+        if len(found) >= fewest:
             break
     if not found:
-        raise AppError("upstream_failed")
-    return found[:MAX_SUGGESTIONS]
+        raise AppError("nothing_new" if shown else "upstream_failed")
+    return found[:most]
 
 
 async def compose(

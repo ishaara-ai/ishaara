@@ -1,0 +1,10 @@
+[
+{"heard":"खाना खा लिया?","picks":["Nahi, abhi nahi khaya.","Thodi der mein kha lunga."],"reply":"Abhi nahi khaya, thodi der mein kha lunga.","kept":true,"added":false},
+{"heard":"खाना खा लिया?","picks":["Nahi, abhi nahi khaya.","Thodi der mein kha lunga."],"reply":"Haan, thodi der mein kha lunga.","kept":false,"added":false},
+{"heard":"चाय पियोगी?","picks":["Haan, chai chahiye.","Cheeni mat daalna."],"reply":"Haan, chai chahiye par cheeni daalna.","kept":false,"added":false},
+{"heard":"चाय पियोगी?","picks":["Haan, chai chahiye.","Cheeni mat daalna."],"reply":"Haan, chai chahiye par cheeni mat daalna, mujhe sugar hai.","kept":true,"added":true},
+{"heard":"आज दर्द कैसा है?","picks":["Dard thoda kam hai.","Neend nahi aayi."],"reply":"Dard thoda kam hai, par neend nahi aayi.","kept":true,"added":false},
+{"heard":"आज दर्द कैसा है?","picks":["Dard thoda kam hai.","Neend nahi aayi."],"reply":"Dard thoda kam hai.","kept":false,"added":false},
+{"heard":"AC चालू कर दूँ?","picks":["AC mat chalao.","Pankha chala do."],"reply":"AC mat chalao, pankha chala do.","kept":true,"added":false},
+{"heard":"Doctor के पास चलें?","picks":["Aaj nahi jaana.","Kal chalte hain."],"reply":"Aaj nahi jaana, kal subah 10 baje chalte hain.","kept":true,"added":true}
+]
