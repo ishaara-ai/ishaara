@@ -4,9 +4,13 @@ Needs SARVAM_API_KEY. Run from server/:  uv run python scripts/time_stt.py
 Add your own recordings with --clip (WAV, 16 kHz, mono, 16-bit, 25 seconds at most).
 Takes about a minute. Uses real credits: 5 Flash clips, then each clip is transcribed --rounds
 times both ways.
+
+The target is a first partial within 200 ms. Part of any delay is the time it takes to say the
+first word, so try --chunk-ms and --stream-type to see what can be changed.
 """
 
 import argparse
+import array
 import asyncio
 import base64
 import io
@@ -20,6 +24,7 @@ from dotenv import load_dotenv
 from sarvamai import AsyncSarvamAI
 from sarvamai.types.realtime_audio_input import RealtimeAudioInput
 from sarvamai.types.realtime_end import RealtimeEnd
+from sarvamai.types.realtime_ping import RealtimePing
 from sarvamai.types.realtime_speech_end import RealtimeSpeechEnd
 from sarvamai.types.realtime_speech_start import RealtimeSpeechStart
 from websockets.exceptions import ConnectionClosed
@@ -27,9 +32,9 @@ from websockets.exceptions import ConnectionClosed
 load_dotenv()
 
 RATE = 16000
-# The browser hands over audio every 100 ms: 1600 samples of 2 bytes.
-CHUNK_SECONDS = 0.1
-CHUNK_BYTES = int(RATE * CHUNK_SECONDS) * 2
+TARGET = 0.2
+# About -40 dB. Anything quieter at the start of a clip is silence.
+LOUD = 330
 FINAL_TIMEOUT = 20
 
 LINES = {
@@ -50,6 +55,21 @@ def read_pcm(clip: bytes) -> bytes:
         if found != (RATE, 1, 2):
             raise SystemExit(f"Clips must be 16 kHz, mono and 16-bit. Got {found}.")
         return wav.readframes(wav.getnframes())
+
+
+def first_sound(pcm: bytes) -> float:
+    """How many seconds of silence the clip starts with."""
+    samples = array.array("h", pcm)
+    frame = RATE // 100
+    for at in range(0, len(samples), frame):
+        part = samples[at : at + frame]
+        if (sum(sample * sample for sample in part) / len(part)) ** 0.5 > LOUD:
+            return at / RATE
+    return 0
+
+
+def kind(message) -> str | None:
+    return message.get("event") if isinstance(message, dict) else message.event
 
 
 async def make_clip(client: AsyncSarvamAI, line: str) -> bytes:
@@ -82,10 +102,20 @@ async def upload(client: AsyncSarvamAI, clip: bytes) -> tuple[float, str]:
     return time.perf_counter() - started, result.transcript.strip()
 
 
-async def stream(socket, pcm: bytes) -> tuple[float | None, int, float, str]:
+async def round_trip(socket) -> float:
+    """The network's share of the delay: there and back, with no speech to work on."""
+    started = time.perf_counter()
+    await socket.send_realtime_ping(RealtimePing())
+    while (event := kind(message := await socket.recv())) != "pong":
+        if event in ("error", "session.end"):
+            raise SystemExit(f"Sarvam ended the test: {message}")
+    return time.perf_counter() - started
+
+
+async def stream(socket, pcm: bytes, chunk: float) -> tuple[float | None, int, float, str]:
     """Sends a phrase at the speed it was spoken.
 
-    Returns when the first partial came (from the start of speech), how many partials came, how
+    Returns when the first partial came (from the first sound), how many partials came, how
     long the final text took (from the end of speech), and the final text.
     """
     partials: list[float] = []
@@ -94,7 +124,7 @@ async def stream(socket, pcm: bytes) -> tuple[float | None, int, float, str]:
         while True:
             message = await socket.recv()
             now = time.perf_counter()
-            event = message.get("event") if isinstance(message, dict) else message.event
+            event = kind(message)
             if event == "transcript.partial" and message.text.strip():
                 partials.append(now)
             elif event == "transcript.final":
@@ -104,12 +134,13 @@ async def stream(socket, pcm: bytes) -> tuple[float | None, int, float, str]:
 
     waiting = asyncio.create_task(final())
     try:
+        size = int(RATE * chunk) * 2
         started = time.perf_counter()
         await socket.send_realtime_speech_start(RealtimeSpeechStart())
-        for index, at in enumerate(range(0, len(pcm), CHUNK_BYTES), start=1):
+        for index, at in enumerate(range(0, len(pcm), size), start=1):
             # A real mic only has a chunk once it has been spoken.
-            await asyncio.sleep(max(0, started + index * CHUNK_SECONDS - time.perf_counter()))
-            audio = base64.b64encode(pcm[at : at + CHUNK_BYTES]).decode()
+            await asyncio.sleep(max(0, started + index * chunk - time.perf_counter()))
+            audio = base64.b64encode(pcm[at : at + size]).decode()
             await socket.send_realtime_audio_input(RealtimeAudioInput(audio=audio))
         ended = time.perf_counter()
         await socket.send_realtime_speech_end(RealtimeSpeechEnd())
@@ -122,7 +153,7 @@ async def stream(socket, pcm: bytes) -> tuple[float | None, int, float, str]:
         raise SystemExit(f"The connection closed: {closed}") from None
     finally:
         waiting.cancel()
-    first = partials[0] - started if partials else None
+    first = partials[0] - started - first_sound(pcm) if partials else None
     return first, len(partials), done - ended, text
 
 
@@ -138,6 +169,7 @@ async def main() -> None:
     parser.add_argument("--clip", type=Path, action="append", default=[])
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--stream-type", choices=["fast", "balanced"], default="fast")
+    parser.add_argument("--chunk-ms", type=int, choices=[20, 40, 60, 100], default=40)
     options = parser.parse_args()
     client = AsyncSarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
 
@@ -156,12 +188,17 @@ async def main() -> None:
         encoding="linear16",
         sample_rate=str(RATE),
     ) as socket:
-        print(f"Connected in {time.perf_counter() - started:.2f}s\n")
+        print(f"Connected in {time.perf_counter() - started:.2f}s")
+        try:
+            trips = [await asyncio.wait_for(round_trip(socket), 5) for _ in range(5)]
+        except TimeoutError:
+            trips = []
+        print(f"Sending {options.chunk_ms} ms at a time, {options.stream_type}\n")
         for name, clip in clips.items():
             print(f"{name}, {len(sound[name]) / 2 / RATE:.1f}s long")
             for _ in range(options.rounds):
                 took, old = await upload(client, clip)
-                first, count, final, new = await stream(socket, sound[name])
+                first, count, final, new = await stream(socket, sound[name], options.chunk_ms / 1000)
                 uploads.append(took)
                 finals.append(final)
                 if first is not None:
@@ -176,7 +213,9 @@ async def main() -> None:
     print()
     report("Upload, after the phrase ends", uploads)
     report("Realtime final, after the phrase ends", finals)
-    report("Realtime first partial, after speech starts", firsts)
+    report("Realtime first partial, after the first sound", firsts)
+    report("Network there and back", trips)
+    print(f"First partial within {TARGET:.1f}s: {sum(t <= TARGET for t in firsts)} of {len(finals)}")
     print(f"Different final text: {different} of {len(finals)}")
 
 
