@@ -71,7 +71,8 @@ export function useListen(onPhrase: (samples: Int16Array, sampleRate: number) =>
 
   /** Turns the mic off until `resume`, which does nothing if it was already off. */
   function pause() {
-    paused.current = listening;
+    // One line can replace another while the mic is already off, or still coming back on.
+    paused.current ||= active.current;
     stop();
   }
 

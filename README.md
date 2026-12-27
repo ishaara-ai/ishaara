@@ -24,7 +24,9 @@ flowchart LR
 ```
 
 - **Mix answers:** pick "Haan khaaya" and "Chai nahi", and it says one natural sentence covering both.
-- **Quick replies:** Haan, Nahi and Ek minute are saved clips that play straight away.
+- **Reply to any line:** a question opens a reply by itself. Tapping any other line replies to that one, while the talk keeps running above.
+- **Join in:** the hand button says a saved "Ek minute", then offers lines that are spoken at one tap.
+- **Quick replies:** Haan, Nahi and Ek minute are saved clips that need no internet. On the web, Haan and Nahi show up when answers can't be fetched.
 - **Type instead:** any Hindi or Hinglish line can be typed and spoken.
 - **Tone:** each answer carries one, such as warm, joking, tired or annoyed, and the voice follows it.
 
@@ -106,7 +108,7 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 
 ```sh
 cd server && uv run pytest     # 41 tests
-cd web && npm test             # 25 tests
+cd web && npm test             # 35 tests
 ```
 
 ## API
