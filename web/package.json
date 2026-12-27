@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/pause-detector.test.ts src/lib/turn.test.ts src/lib/pcm.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/pause-detector.test.ts src/lib/turn.test.ts src/lib/pcm.test.ts src/lib/live.test.ts"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",

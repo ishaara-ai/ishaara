@@ -28,6 +28,10 @@ export type TurnState = {
   heard: string;
   /** Phrases still being turned into text. */
   pending: number;
+  /** Quick guesses at phrases that have no final text yet, oldest first. They still change. */
+  live: { id: number; text: string }[];
+  /** The newest phrase that needs no more guesses. They can arrive late. */
+  settled: number;
   history: Line[];
   suggestions: Suggestion[];
   /** Every label shown for this question, so "More" can offer new ones. */
@@ -52,8 +56,9 @@ export type TurnState = {
 
 export type TurnAction =
   | { type: 'phrase' }
-  | { type: 'heard'; text: string }
-  | { type: 'missed'; problem: Problem | null }
+  | { type: 'words'; id: number; text: string }
+  | { type: 'heard'; id: number; text: string }
+  | { type: 'missed'; id: number; problem: Problem | null }
   | { type: 'suggested'; heard: string; suggestions: Suggestion[] }
   | { type: 'suggestFailed'; message: string }
   | { type: 'more' }
@@ -78,6 +83,8 @@ export type TurnAction =
 export const START: TurnState = {
   heard: '',
   pending: 0,
+  live: [],
+  settled: 0,
   history: [],
   suggestions: [],
   shown: [],
@@ -189,6 +196,12 @@ function addSpoken(lines: TalkLine[], { text, after }: Speaking): TalkLine[] {
   return [...lines.slice(0, at), mine, ...lines.slice(at)];
 }
 
+/** Drops the guesses for a phrase, now that it has its final text or turned out to be noise. */
+function settle(state: TurnState, id: number): TurnState {
+  const live = state.live.filter((guess) => guess.id !== id);
+  return { ...state, live, settled: Math.max(state.settled, id) };
+}
+
 function draftFor(picks: Suggestion[]): Draft | null {
   return picks.length === 1 ? { text: picks[0].text, tone: picks[0].tone } : null;
 }
@@ -202,9 +215,15 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
   switch (action.type) {
     case 'phrase':
       return { ...state, pending: state.pending + 1 };
+    case 'words': {
+      const { id, text } = action;
+      if (!text) return settle(state, id);
+      if (id <= state.settled) return state;
+      return { ...state, live: [...state.live.filter((guess) => guess.id !== id), { id, text }] };
+    }
     case 'heard':
       return refresh({
-        ...state,
+        ...settle(state, action.id),
         pending: state.pending - 1,
         heard: `${state.heard} ${action.text}`.trim(),
         lines: [
@@ -214,7 +233,11 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
         problem: null,
       });
     case 'missed':
-      return { ...state, pending: state.pending - 1, problem: action.problem ?? state.problem };
+      return {
+        ...settle(state, action.id),
+        pending: state.pending - 1,
+        problem: action.problem ?? state.problem,
+      };
     case 'suggested': {
       const labels = action.suggestions.map((suggestion) => suggestion.label);
       return {
@@ -271,7 +294,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'unfold':
       return { ...state, panel: state.target ? 'reply' : 'typing' };
     case 'forget':
-      return { ...START, pending: state.pending };
+      return { ...START, pending: state.pending, settled: state.settled };
     case 'composed':
       return { ...state, draft: { text: action.text, tone: sharedTone(state.picks) } };
     case 'edited': {
@@ -300,6 +323,8 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       const next = {
         ...START,
         pending: state.pending,
+        live: state.live,
+        settled: state.settled,
         history: history.slice(-MAX_HISTORY),
         heard,
         lines: addSpoken(state.lines, state.speaking).slice(-MAX_LINES),
@@ -312,7 +337,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       return { ...state, problem: action.problem };
     case 'ended': {
       const unfinished = state.heard || state.pending || answering(state) || state.panel !== 'closed';
-      return unfinished ? state : { ...START, problem: state.problem };
+      return unfinished ? state : { ...START, problem: state.problem, settled: state.settled };
     }
   }
 }

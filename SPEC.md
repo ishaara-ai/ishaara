@@ -126,7 +126,7 @@ listening → (pause) → captions and answers → pick → Speak → speaking �
 ```
 
 - One tap starts listening and one stops it. It also stops when the app leaves the screen.
-- The phone finds the pauses itself: 0.8 seconds of quiet ends a phrase. The phrase is sent to `/transcribe`, and the mic stays on.
+- The phone finds the pauses itself: 0.8 seconds of quiet ends a phrase. The phrase is sent to `/transcribe`, and the mic stays on. The web app sends it after 0.3 seconds, and drops the result if they go on talking.
 - Each phrase is added to the captions, and the answers refresh. They hold still once the user has picked one.
 - One pick is ready at once. Several are joined by `/compose`. **Change it** or **Type** replaces them with the user's own words.
 - As soon as there is a sentence, the app fetches its Pro clip without playing it. If it isn't ready at the tap, it also asks for Flash and plays whichever arrives first.

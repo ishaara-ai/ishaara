@@ -31,9 +31,14 @@ const MESSAGES: Record<string, string> = {
   upstream_failed: 'Something went wrong. Please try again.',
 };
 
+// The connection closes when it isn't used for a while, and opening one can take half a second.
+const STAYS_OPEN_MS = 20_000;
+let usedAt = -Infinity;
+
 type PostInit = { body: BodyInit; headers?: Record<string, string>; signal?: AbortSignal };
 
 async function post(path: string, init: PostInit) {
+  usedAt = Date.now();
   const response = await fetch(`${API_URL}${path}`, { method: 'POST', ...init }).catch(() => {
     throw new ApiError('offline', "Can't reach the server. Check your internet.");
   });
@@ -85,6 +90,8 @@ export async function compose(
 
 /** Wakes the server and opens the connection early, so the next request is faster. */
 export function wakeServer() {
+  if (Date.now() - usedAt < STAYS_OPEN_MS) return;
+  usedAt = Date.now();
   // Reading the body frees the connection for reuse. A failure here doesn't matter.
   fetch(`${API_URL}/health`)
     .then((response) => response.text())
@@ -103,10 +110,39 @@ export async function fetchSpeech(
   return response.blob();
 }
 
-/** Turns one recorded phrase into text. */
-export async function transcribe(samples: Int16Array, sampleRate: number): Promise<string> {
-  const form = new FormData();
-  form.append('audio', toWav(samples, sampleRate), 'phrase.wav');
-  const response = await post('/transcribe', { body: form });
-  return (await response.json()).heard;
+// Later phrases wait for earlier ones, so a stuck upload must not hold up the talk.
+const STUCK_MS = 5000;
+
+/** Turns one recorded phrase into text. Tries twice, since a lost phrase can't be said again. */
+export async function transcribe(
+  samples: Int16Array<ArrayBuffer>,
+  sampleRate: number,
+  signal: AbortSignal
+): Promise<string> {
+  const clip = toWav(samples, sampleRate);
+  // Long phrases take longer to send on a slow connection.
+  const limit = STUCK_MS + (samples.length / sampleRate) * 500;
+  try {
+    return await transcribeOnce(clip, limit, signal);
+  } catch (error) {
+    const code = error instanceof ApiError ? error.code : 'offline';
+    if (signal.aborted || (code !== 'offline' && code !== 'upstream_failed')) throw error;
+    return transcribeOnce(clip, limit, signal);
+  }
+}
+
+async function transcribeOnce(clip: Blob, limit: number, signal: AbortSignal): Promise<string> {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const timer = setTimeout(stop, limit);
+  signal.addEventListener('abort', stop);
+  try {
+    const form = new FormData();
+    form.append('audio', clip, 'phrase.wav');
+    const response = await post('/transcribe', { body: form, signal: controller.signal });
+    return (await response.json()).heard;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
 }

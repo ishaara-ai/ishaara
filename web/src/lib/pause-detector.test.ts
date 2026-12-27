@@ -78,3 +78,33 @@ test('the WAV header matches the audio', async () => {
   assert.equal(view.getUint32(40, true), 6);
   assert.equal(view.getInt16(48, true), 300);
 });
+
+test('the phrase at the first sign of a pause is exactly the finished phrase', () => {
+  const detector = new PauseDetector();
+  run(detector, [[-65, 1000], [-30, 1500], [-65, 200]]);
+  assert.equal(detector.quiet, false);
+  run(detector, [[-65, 100]]);
+  assert.equal(detector.quiet, true);
+  const early = detector.soFar();
+  let phrase: Int16Array | null = null;
+  for (let i = 0; i < 5; i++) phrase = detector.push(buffer(-65), RATE);
+  assert.deepEqual(phrase, early);
+});
+
+test('talking on after a short gap means it was not a pause', () => {
+  const detector = new PauseDetector();
+  run(detector, [[-30, 1000], [-65, 400]]);
+  assert.equal(detector.quiet, true);
+  run(detector, [[-30, 100]]);
+  assert.equal(detector.quiet, false);
+  assert.equal(detector.talking, true);
+});
+
+test('talking starts with the first sound, and a bump is never sent early', () => {
+  const detector = new PauseDetector();
+  run(detector, [[-65, 500], [-20, 100]]);
+  assert.equal(detector.talking, true);
+  assert.equal(detector.soFar().length, (RATE * 400) / 1000);
+  run(detector, [[-65, 400]]);
+  assert.equal(detector.quiet, false);
+});

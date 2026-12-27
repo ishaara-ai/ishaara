@@ -3,9 +3,21 @@ import { useEffect, useReducer, useRef } from 'react';
 import { useListen } from '@/hooks/use-listen';
 import { useSpeaker } from '@/hooks/use-speaker';
 import { ApiError, compose, suggest, transcribe, VOICE, type Tone } from '@/lib/api';
+import { SAMPLE_RATE } from '@/lib/mic';
 import { PHRASES, phraseUrl, type Phrase } from '@/lib/phrases';
 import { keep } from '@/lib/player';
 import { askingAbout, START, turnReducer, type Problem, type TurnAction } from '@/lib/turn';
+
+/** A phrase on its way to becoming text. `length` tells whether it's the same audio. */
+type Sent = { length: number; text: Promise<string>; cancel: () => void };
+
+function send(samples: Int16Array<ArrayBuffer>): Sent {
+  const controller = new AbortController();
+  const text = transcribe(samples, SAMPLE_RATE, controller.signal);
+  // Handled when the phrase is over. This only stops an "unhandled" warning until then.
+  text.catch(() => {});
+  return { length: samples.length, text, cancel: () => controller.abort() };
+}
 
 type SpeakAction = Extract<TurnAction, { type: 'speak' }>;
 
@@ -33,7 +45,15 @@ export function useConversation() {
   // Phrases are sent at once but added in the order they were said.
   const queue = useRef(Promise.resolve());
 
-  const listen = useListen(onPhrase);
+  // Sent at the first sign of a pause, so the text is often ready by the time the pause is long
+  // enough to end the phrase.
+  const early = useRef<Sent | null>(null);
+
+  const listen = useListen({
+    onWords: (id, text) => dispatch({ type: 'words', id, text }),
+    onQuiet,
+    onPhrase,
+  });
   const speaker = useSpeaker(draft);
 
   useEffect(() => {
@@ -41,21 +61,27 @@ export function useConversation() {
     for (const phrase of PHRASES) keep(phraseUrl(phrase, VOICE)).catch(() => {});
   }, []);
 
-  function onPhrase(samples: Int16Array, sampleRate: number) {
+  function onQuiet(samples: Int16Array<ArrayBuffer> | null) {
+    early.current?.cancel();
+    early.current = samples && send(samples);
+  }
+
+  function onPhrase(id: number, samples: Int16Array<ArrayBuffer>) {
     dispatch({ type: 'phrase' });
-    const text = transcribe(samples, sampleRate);
-    // Handled in the queue below. This only stops an "unhandled" warning while it waits.
-    text.catch(() => {});
+    // Any more talk would have made the phrase longer.
+    if (early.current?.length !== samples.length) onQuiet(samples);
+    const { text } = early.current!;
+    early.current = null;
     queue.current = queue.current.then(async () => {
       try {
-        dispatch({ type: 'heard', text: await text });
+        dispatch({ type: 'heard', id, text: await text });
         heardAt.current = Date.now();
         dispatch({ type: 'offer' });
       } catch (error) {
         // Background noise often has no words in it, which isn't worth an error.
         const noise = error instanceof ApiError && error.code === 'no_speech';
         const message = `${messageOf(error)} Some words were missed.`;
-        dispatch({ type: 'missed', problem: noise ? null : { message } });
+        dispatch({ type: 'missed', id, problem: noise ? null : { message } });
       }
     });
   }

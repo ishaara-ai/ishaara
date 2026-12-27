@@ -52,7 +52,7 @@ Time spent waiting for Sarvam, measured on Dec 26, 2026 from a server running on
 | Voice, Bulbul v4 Pro | 23 | 0.67 s | 0.95 s |
 | Voice, Bulbul v4 Flash | 8 | 0.56 s | 0.65 s |
 
-Most of these were repeats of one test question, so treat them as a first look. On top of this, the app waits for 0.8 seconds of silence before it treats a phrase as finished. Our targets are answers within 3 seconds of a question and a voice within 1 second of the tap. We haven't measured those on a phone yet.
+Most of these were repeats of one test question, so treat them as a first look. On top of this, the app waits for 0.8 seconds of silence before it treats a phrase as finished. The web app sends the phrase after 0.3 seconds of that, so the text is often ready when the wait ends. It can also show live words while someone is still talking. Our targets are answers within 3 seconds of a question and a voice within 1 second of the tap. We haven't measured those on a phone yet.
 
 ## Engineering worth a look
 
@@ -60,6 +60,7 @@ Most of these were repeats of one test question, so treat them as a first look. 
 - **It must never change what someone meant.** Losing one "nahi" flips a sentence. When Hinglish is rewritten in Devanagari for the voice, the server compares word counts and speaks the original if they differ. Picked questions are added word for word. See [`speech.py`](server/speech.py) and [`replies.py`](server/replies.py).
 - **Buttons don't move under a finger.** New speech refreshes the suggestions, but they hold still once the user starts choosing. Anything said while a reply plays belongs to the next turn. One tested reducer holds these rules: [`turn.ts`](web/src/lib/turn.ts).
 - **It finds pauses on the device.** Live audio is cut into phrases by comparing speech with the noise level of the room, so the mic can stay on through a conversation. See [`pause-detector.ts`](web/src/lib/pause-detector.ts).
+- **Words show while people talk.** The web app streams speech to Sarvam and shows its quick guesses, then swaps in the accurate text. Only the accurate text can open a reply. If the stream drops, that text still arrives. See [`listen.py`](server/listen.py) and [`live.ts`](web/src/lib/live.ts).
 - **Model output is checked.** Suggestions must match a strict JSON schema. Bad JSON, repeats or too few answers trigger one more try.
 - **Browser audio has traps.** Safari only lets a page play sound later if a tap has started that same player, so one player is kept and started during the tap. See [`player.ts`](web/src/lib/player.ts).
 
@@ -108,7 +109,7 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 
 ```sh
 cd server && uv run pytest     # 52 tests
-cd web && npm test             # 35 tests
+cd web && npm test             # 46 tests
 ```
 
 ## API

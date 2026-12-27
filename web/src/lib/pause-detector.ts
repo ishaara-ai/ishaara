@@ -2,7 +2,8 @@
 const PAUSE_MS = 800;
 // Kept from before the first loud buffer, so a soft first sound isn't cut off.
 const LEAD_IN_MS = 300;
-// Left after the last word, so its ending isn't cut off.
+// Left after the last word, so its ending isn't cut off. Once this much quiet has passed, the
+// phrase has all the audio it will have if nothing more is said.
 const TAIL_MS = 300;
 // Shorter sounds are taps and bumps. "Haan" is longer.
 const MIN_SPEECH_MS = 200;
@@ -24,6 +25,16 @@ export function loudness(samples: Int16Array): number {
   return 20 * Math.log10(Math.max(rms, 1e-6));
 }
 
+function join(chunks: Chunk[]): Int16Array<ArrayBuffer> {
+  const joined = new Int16Array(chunks.reduce((total, chunk) => total + chunk.samples.length, 0));
+  let offset = 0;
+  for (const { samples } of chunks) {
+    joined.set(samples, offset);
+    offset += samples.length;
+  }
+  return joined;
+}
+
 /** Cuts live audio into phrases at each pause. */
 export class PauseDetector {
   private chunks: Chunk[] = [];
@@ -42,8 +53,23 @@ export class PauseDetector {
     this.room = [{ db: QUIET_DB - ABOVE_ROOM_DB, ms: ROOM_WINDOW_MS }];
   }
 
+  /** Whether a phrase has started. It may still turn out to be a tap or a bump. */
+  get talking() {
+    return this.speechMs > 0;
+  }
+
+  /** Whether the phrase may be over. `soFar` is then exactly what it will be if it is. */
+  get quiet() {
+    return this.speechMs >= MIN_SPEECH_MS && this.silenceMs >= TAIL_MS;
+  }
+
+  /** The phrase up to now, with its lead-in. */
+  soFar() {
+    return join(this.chunks);
+  }
+
   /** Adds a buffer, with its loudness if already known. Returns the finished phrase if it ended with a pause. */
-  push(samples: Int16Array, sampleRate: number, db = loudness(samples)): Int16Array | null {
+  push(samples: Int16Array, sampleRate: number, db = loudness(samples)): Int16Array<ArrayBuffer> | null {
     const ms = (samples.length / sampleRate) * 1000;
     const loud = db > this.threshold();
     this.trackRoom(db, ms);
@@ -65,22 +91,14 @@ export class PauseDetector {
   }
 
   /** Ends the current phrase now. Returns null if nothing was said. */
-  flush(): Int16Array | null {
+  flush(): Int16Array<ArrayBuffer> | null {
     const { chunks, speechMs } = this;
     let extra = this.silenceMs - TAIL_MS;
     while (chunks.length > 0 && extra >= chunks[chunks.length - 1].ms) {
       extra -= chunks.pop()!.ms;
     }
     this.clear();
-    if (speechMs < MIN_SPEECH_MS) return null;
-
-    const phrase = new Int16Array(chunks.reduce((total, chunk) => total + chunk.samples.length, 0));
-    let offset = 0;
-    for (const { samples } of chunks) {
-      phrase.set(samples, offset);
-      offset += samples.length;
-    }
-    return phrase;
+    return speechMs < MIN_SPEECH_MS ? null : join(chunks);
   }
 
   private clear() {

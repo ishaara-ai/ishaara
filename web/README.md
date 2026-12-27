@@ -43,3 +43,7 @@ npm run build
 Make a Vercel project from this repo with `web` as its root directory. The defaults for everything
 else are right. `next.config.ts` sends `/api/*` to the server, which is its own Vercel project with
 `server` as the root. Deploy the server first when its routes change.
+
+Live words connect straight to the server's `/listen`, at the same address as `API_URL`. It's fixed
+when the site is built, so deploy again after changing it. The server only accepts sites it knows: if
+this site's address changes, add it to `LISTEN_ORIGINS` there.

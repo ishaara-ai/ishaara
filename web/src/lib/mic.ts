@@ -85,7 +85,7 @@ export async function askForMic(): Promise<Problem | null> {
 }
 
 /** Starts handing over audio. Call `askForMic` first. */
-export async function startMic(onSamples: (samples: Int16Array) => void) {
+export async function startMic(onSamples: (samples: Int16Array<ArrayBuffer>) => void) {
   const audio = context;
   const source = media;
   if (!audio || !source) throw new Error('The mic is not open.');
