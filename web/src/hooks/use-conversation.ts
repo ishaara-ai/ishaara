@@ -22,10 +22,13 @@ type SpeakAction = Extract<TurnAction, { type: 'speak' }>;
 // Without new talk for this long, an old line is no longer worth interrupting.
 const QUIET_AFTER_MS = 60_000;
 
+// How long "New talk" can be undone, if nobody speaks before then.
+const UNDO_MS = 6000;
+
 /** Runs the whole conversation: listen, suggest answers, build a sentence, speak it. */
 export function useConversation() {
   const [state, dispatch] = useReducer(turnReducer, START);
-  const { question, shown, wanted, more, picks, draft } = state;
+  const { question, shown, wanted, more, picks, draft, previous } = state;
   const asking = askingAbout(state);
   const answered = state.target?.text ?? question;
   const context = state.target?.before ?? state.history;
@@ -88,6 +91,12 @@ export function useConversation() {
     return () => controller.abort();
   }, [joining, picks, answered, context]);
 
+  useEffect(() => {
+    if (!previous) return;
+    const timer = setTimeout(() => dispatch({ type: 'forget' }), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [previous]);
+
   async function openMic(open: () => Promise<Problem | null>) {
     const problem = await open();
     if (problem) dispatch({ type: 'problem', problem });
@@ -101,6 +110,15 @@ export function useConversation() {
       dispatch({ type: 'problem', problem: null });
       openMic(listen.start);
     }
+  }
+
+  /** Leaves this talk behind and listens for the next one. */
+  function newTalk() {
+    listen.cut();
+    transcriber.drop();
+    dispatch({ type: 'newTalk' });
+    // Does nothing if the mic is already on.
+    openMic(listen.start);
   }
 
   /** Turns the mic off while the phone talks, so it doesn't hear itself, then back on. */
@@ -154,6 +172,7 @@ export function useConversation() {
     joining,
     listening: listen.listening,
     toggleListening,
+    newTalk,
     dispatch,
     interrupt,
     speakNow,

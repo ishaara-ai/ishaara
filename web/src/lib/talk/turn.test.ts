@@ -126,14 +126,54 @@ test('a quick Haan keeps an unfinished answer', () => {
   assert.deepEqual(run(haan, picked), picked);
 });
 
-test('stopping clears a finished conversation but keeps an unanswered question', () => {
-  assert.equal(run([{ type: 'ended' }], asked).heard, 'Aaoge?');
+test('stopping keeps the talk, and leaves an empty one', () => {
+  assert.deepEqual(run([{ type: 'ended' }], asked), asked);
   const done = run(
     [{ type: 'speak', text: 'Haan', from: 'answer' }, { type: 'spoken' }],
     asked
   );
   assert.equal(done.history.length, 2);
-  assert.deepEqual(run([{ type: 'ended' }], done), START);
+  assert.deepEqual(run([{ type: 'ended' }], done), done);
+  assert.deepEqual(run([{ type: 'newTalk' }, { type: 'ended' }], done), START);
+});
+
+test('a new talk starts empty, and undo brings the old one back', () => {
+  const picked = run([toggle(yes)], asked);
+  const fresh = run([{ type: 'newTalk' }], picked);
+  assert.deepEqual({ ...fresh, previous: null }, START);
+  assert.deepEqual(run([{ type: 'undo' }], fresh), picked);
+  assert.deepEqual(run([{ type: 'forget' }, { type: 'undo' }], fresh), START);
+});
+
+test('nothing from the old talk reaches the new one', () => {
+  const answered = run(
+    [{ type: 'speak', text: 'Haan', from: 'answer' }, { type: 'spoken' }, { type: 'phrase' }],
+    asked
+  );
+  const fresh = run([{ type: 'newTalk' }], answered);
+  assert.equal(fresh.pending, 0);
+  const next = run([...phrase('Doctor aaye?'), { type: 'offer' }], fresh);
+  assert.equal(next.heard, 'Doctor aaye?');
+  assert.deepEqual(next.history, []);
+  assert.deepEqual(next.target?.before, []);
+});
+
+test('undo goes away once someone speaks or the user starts a reply', () => {
+  const fresh = run([{ type: 'newTalk' }], asked);
+  assert.equal(run([{ type: 'words', id: 1, text: 'Doctor' }], fresh).previous, null);
+  assert.equal(run(phrase('Doctor aaye?'), fresh).previous, null);
+  assert.equal(run([{ type: 'show', panel: 'typing' }], fresh).previous, null);
+  // A noise is not someone speaking.
+  const noise: TurnAction[] = [{ type: 'phrase' }, { type: 'missed', id: 1, problem: null }];
+  assert.notEqual(run(noise, fresh).previous, null);
+});
+
+test('undo keeps a phrase that is still being written down', () => {
+  const back = run([{ type: 'newTalk' }, { type: 'phrase' }, { type: 'undo' }], asked);
+  assert.equal(back.pending, 1);
+  const state = run([{ type: 'heard', id: 1, text: 'Bolo na.' }], back);
+  assert.equal(state.pending, 0);
+  assert.equal(state.heard, 'Aaoge? Bolo na.');
 });
 
 const talk = run([...phrase('Bua ka phone aaya tha.'), ...phrase('Tumhe chalna hai na?')]);

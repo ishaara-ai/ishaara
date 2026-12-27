@@ -133,7 +133,8 @@ listening → (pause) → captions and answers → pick → Speak → speaking �
 - As soon as there is a sentence, the app fetches its Pro clip without playing it. If it isn't ready at the tap, it also asks for Flash and plays whichever arrives first.
 - The mic is off while the phone speaks, then comes back on by itself if it was on before.
 - **Haan**, **Nahi** and **Ek minute** are saved in the app and speak as soon as they're tapped.
-- Stopping with nothing left to answer ends the conversation and clears its history.
+- In the web app, stopping only pauses the talk. **New talk** clears the lines, the history and any unfinished reply, then listens. It can be undone for 6 seconds, or until someone speaks.
+- In the Android app, stopping with nothing left to answer still ends the conversation and clears its history. It has no **New talk** yet.
 
 ### Rules that always apply
 

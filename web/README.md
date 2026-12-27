@@ -29,6 +29,8 @@ The panels are in `src/components/reply`.
 | Guesses | The user taps the hand while people are talking | `guess-sheet.tsx` |
 | Typing | The user taps the hand in a quiet room, or Type | `type-sheet.tsx` |
 
+**New talk** clears everything and keeps listening. **Stop** only turns the mic off, and the talk stays.
+
 The colours are in `src/app/globals.css`. Navy is the family's talk, paper is the user's reply, and
 orange is only for what makes the phone speak. `src/lib/talk/turn.ts` decides which panel is open.
 

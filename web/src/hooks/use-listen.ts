@@ -87,6 +87,15 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     }
   }
 
+  /** Drops the phrase being said. The mic stays on, and what comes next is a new phrase. */
+  function cut() {
+    if (!active.current) return;
+    detector.flush();
+    // A new connection, so late words from the old one are ignored.
+    live.close();
+    live.open();
+  }
+
   function stop() {
     turnOff();
     live.close();
@@ -138,5 +147,5 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     };
   }, [listening]);
 
-  return { listening, start, stop, pause, resume };
+  return { listening, start, stop, cut, pause, resume };
 }
