@@ -30,6 +30,7 @@ export class ApiError extends Error {
 const MESSAGES: Record<string, string> = {
   no_speech: "Didn't catch that. Please ask them to say it again.",
   too_long: 'That was too long. Please try something shorter.',
+  nothing_new: 'No new answers. Try again or type your own.',
   rate_limited: 'Too many requests. Please wait a moment.',
   upstream_failed: 'Something went wrong. Please try again.',
 };
@@ -73,11 +74,11 @@ function turn(heard: string, history: Line[]) {
   return { heard: heard.slice(-MAX_LINE), history: recent, voice: VOICE };
 }
 
-/** Gets 4 to 6 answers that fit what was just said. */
+/** Gets 4 to 6 answers that fit what was just said, or 3 to 5 that differ from the ones in `avoid`. */
 export async function suggest(
   heard: string,
   history: Line[],
-  avoid: string[],
+  avoid: Suggestion[],
   signal: AbortSignal
 ): Promise<Suggestion[]> {
   const body = { ...turn(heard, history), avoid: avoid.slice(-MAX_AVOID) };

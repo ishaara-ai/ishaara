@@ -57,10 +57,20 @@ test('picking stops a reload that would replace the buttons', () => {
   assert.equal(run([toggle(yes)], reloading).wanted, false);
 });
 
-test('more keeps the picks and remembers every label shown', () => {
+test('more keeps the picks and remembers every answer shown', () => {
   const state = run([toggle(yes), { type: 'more' }, suggested('Aaoge?', when)], asked);
   assert.deepEqual(state.picks, [yes]);
-  assert.deepEqual(state.shown, ['Haan zaroor', 'Late', 'Kab?']);
+  assert.deepEqual(state.shown, [yes, late, when]);
+  const twice = run([{ type: 'more' }, suggested('Aaoge?', yes)], state);
+  assert.deepEqual(twice.shown, [yes, late, when, yes]);
+});
+
+test('when more finds nothing, the old answers stay and it can be tried again', () => {
+  const failed: TurnAction = { type: 'suggestFailed', message: 'No new answers.' };
+  const state = run([{ type: 'more' }, failed], asked);
+  assert.deepEqual(state.suggestions, [yes, late]);
+  const again = run([{ type: 'retry' }], state);
+  assert.equal(again.wanted && again.more, true);
 });
 
 test('their own words replace the picks', () => {

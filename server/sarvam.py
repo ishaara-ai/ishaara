@@ -36,7 +36,13 @@ if not log.handlers:
 class AppError(Exception):
     """An error the app knows how to show. `main` turns it into a response."""
 
-    STATUSES = {"no_speech": 422, "too_long": 413, "rate_limited": 429, "upstream_failed": 502}
+    STATUSES = {
+        "no_speech": 422,
+        "nothing_new": 422,
+        "too_long": 413,
+        "rate_limited": 429,
+        "upstream_failed": 502,
+    }
 
     def __init__(self, code: str):
         self.code = code
