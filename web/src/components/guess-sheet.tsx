@@ -23,11 +23,17 @@ export function GuessSheet({ conversation }: { conversation: Conversation }) {
           <b className="font-semibold whitespace-nowrap">“Ek minute”</b>
         </p>
       }>
-      {wanted && suggestions.length === 0 && (
-        <p className="flex min-h-17 items-center rounded-[18px] border-2 border-dashed border-reply-text-soft px-4 text-[22px] font-medium text-reply-text-soft">
-          Finding things to say…
-        </p>
-      )}
+      {wanted &&
+        suggestions.length === 0 &&
+        // Holds the place of every guess, so none lands under a finger when they arrive.
+        Array.from({ length: MAX_GUESSES }, (_, index) => (
+          <p
+            key={index}
+            aria-hidden={index > 0}
+            className="flex min-h-17 shrink-0 items-center rounded-[18px] border-2 border-dashed border-reply-text-soft px-4 text-[22px] font-medium text-reply-text-soft">
+            {index === 0 && 'Finding things to say…'}
+          </p>
+        ))}
       {guesses.map(({ text, tone }) => (
         <Button
           key={text}

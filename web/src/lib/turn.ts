@@ -257,8 +257,13 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     }
     case 'reply':
       return replyTo(state, action.id);
-    case 'show':
-      return { ...state, panel: action.panel };
+    case 'show': {
+      const next = { ...state, panel: action.panel };
+      if (action.panel !== 'guesses') return next;
+      // One tap speaks a guess, so ones for an older line must never be on screen.
+      const ready = !state.wanted && state.question === askingAbout(state);
+      return ready ? next : { ...next, suggestions: [], wanted: true, more: false };
+    }
     case 'fold':
       // An answer that was started is kept. Otherwise there is nothing to come back to.
       if (hasAnswer(state)) return { ...state, panel: 'closed' };

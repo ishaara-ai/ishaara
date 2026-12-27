@@ -207,3 +207,25 @@ test('guesses do not change while they are on screen', () => {
   assert.equal(guessing.wanted, false);
   assert.equal(run([{ type: 'fold' }], guessing).wanted, true);
 });
+
+test('guesses for an older line are never offered', () => {
+  const guess: TurnAction = { type: 'show', panel: 'guesses' };
+  const loading = run([...phrase('Khana kha lo.'), guess], asked);
+  assert.deepEqual(loading.suggestions, []);
+  assert.equal(loading.wanted, true);
+  const loaded = run([suggested('Aaoge? Khana kha lo.', late)], loading);
+  assert.deepEqual(loaded.suggestions, [late]);
+
+  const failed: TurnAction = { type: 'suggestFailed', message: 'Offline' };
+  assert.deepEqual(run([failed], loading).suggestions, []);
+  // The request had already failed when the hand was tapped, so it is tried again.
+  const retried = run([...phrase('Khana kha lo.'), failed, guess], asked);
+  assert.deepEqual(retried.suggestions, []);
+  assert.equal(retried.wanted, true);
+});
+
+test('guesses that are up to date show at once', () => {
+  const state = run([{ type: 'show', panel: 'guesses' }], asked);
+  assert.deepEqual(state.suggestions, [yes, late]);
+  assert.equal(state.wanted, false);
+});

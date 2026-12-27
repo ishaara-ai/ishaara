@@ -108,7 +108,7 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 
 ```sh
 cd server && uv run pytest     # 41 tests
-cd web && npm test             # 33 tests
+cd web && npm test             # 35 tests
 ```
 
 ## API
