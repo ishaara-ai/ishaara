@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
-import type { TurnState } from '@/lib/turn';
+import type { TurnState } from '@/lib/talk/turn';
 
 type TalkLinesProps = {
   state: TurnState;
@@ -41,18 +41,18 @@ export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
   const lines =
     panel === 'closed' ? state.lines : state.lines.filter((line) => line.id !== target?.id);
 
-  useEffect(() => {
+  const follow = useEffectEvent(() => {
     const element = box.current;
-    if (!element) return;
-    const follow = () => {
-      if (following.current) element.scrollTop = element.scrollHeight;
-    };
-    follow();
-    // Also when the sheet opens or the keyboard comes up.
-    const observer = new ResizeObserver(follow);
-    observer.observe(element);
+    if (element && following.current) element.scrollTop = element.scrollHeight;
+  });
+  useEffect(() => follow(), [lines.length, pending, live, calm]);
+  // Also when the sheet opens or the keyboard comes up.
+  useEffect(() => {
+    if (!box.current) return;
+    const observer = new ResizeObserver(() => follow());
+    observer.observe(box.current);
     return () => observer.disconnect();
-  }, [lines.length, pending, live, calm]);
+  }, []);
 
   return (
     <div

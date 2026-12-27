@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { ChevronIcon } from '@/components/icons';
+import { ChevronIcon } from '@/components/ui/icons';
 
 type SheetProps = { label: string; title: ReactNode; onFold: () => void; children: ReactNode };
 

@@ -1,8 +1,8 @@
-// Run from app/:  node --experimental-strip-types --test src/lib/turn.test.ts
+// Run from web/:  npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { Suggestion } from './api.ts';
+import type { Suggestion } from '../server/api.ts';
 import { ownWords, START, turnReducer, type TurnAction, type TurnState } from './turn.ts';
 
 const yes: Suggestion = { label: 'Haan zaroor', text: 'Haan, zaroor aaunga.', tone: 'warm' };

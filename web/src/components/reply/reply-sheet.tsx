@@ -1,9 +1,12 @@
-import { Button } from '@/components/button';
-import { KeyboardIcon, VoiceIcon } from '@/components/icons';
-import { Sheet } from '@/components/sheet';
+import { Button } from '@/components/ui/button';
+import { KeyboardIcon, VoiceIcon } from '@/components/ui/icons';
+import { Sheet } from '@/components/ui/sheet';
 import type { Conversation } from '@/hooks/use-conversation';
-import { PHRASES } from '@/lib/phrases';
-import { hasAnswer, includesAnswer, ownWords } from '@/lib/turn';
+import { PHRASES } from '@/lib/talk/phrases';
+import { hasAnswer, includesAnswer, MAX_ANSWERS, ownWords } from '@/lib/talk/turn';
+
+const CHIP = 'rounded-[27px] px-2 text-[22px]';
+const ICON_CHIP = `flex items-center justify-center gap-2 ${CHIP}`;
 
 /** Builds one sentence from short answers. Nothing is heard until Speak it is tapped. */
 export function ReplySheet({ conversation }: { conversation: Conversation }) {
@@ -56,7 +59,7 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
               aria-label={`${item.label}. ${item.text}`}
               aria-pressed={picked}
               onClick={() => dispatch({ type: 'toggle', suggestion: item })}
-              className="rounded-[27px] px-2 text-[22px]">
+              className={CHIP}>
               {item.label}
             </Button>
           );
@@ -64,7 +67,7 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
         {suggestions.length === 0 &&
           wanted &&
           // Holds the place of the answers, so nothing jumps when they arrive.
-          Array.from({ length: 5 }, (_, index) => (
+          Array.from({ length: MAX_ANSWERS }, (_, index) => (
             <span
               key={index}
               aria-hidden
@@ -78,7 +81,7 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
               kind="field"
               aria-label={`Say ${phrase.label} now`}
               onClick={() => speakPhrase(phrase)}
-              className="flex items-center justify-center gap-2 rounded-[27px] px-2 text-[22px]">
+              className={ICON_CHIP}>
               <VoiceIcon className="size-6" />
               {phrase.label}
             </Button>
@@ -86,29 +89,20 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
         <Button
           kind={typed ? 'solid' : 'field'}
           onClick={() => dispatch({ type: 'show', panel: 'typing' })}
-          className="flex items-center justify-center gap-2 rounded-[27px] px-2 text-[22px]">
+          className={ICON_CHIP}>
           <KeyboardIcon />
           {typed ? 'My words' : 'Type'}
         </Button>
       </div>
 
       <div className="flex shrink-0 gap-2.5 pt-1">
-        {answered ? (
-          <Button
-            kind="line"
-            onClick={() => dispatch({ type: 'clear' })}
-            className="min-h-19 flex-3 rounded-[20px] text-[22px]">
-            Clear
-          </Button>
-        ) : (
-          <Button
-            kind="line"
-            disabled={wanted || stuck}
-            onClick={() => dispatch({ type: 'more' })}
-            className="min-h-19 flex-3 rounded-[20px] text-[22px]">
-            More
-          </Button>
-        )}
+        <Button
+          kind="line"
+          disabled={!answered && (wanted || stuck)}
+          onClick={() => dispatch({ type: answered ? 'clear' : 'more' })}
+          className="min-h-19 flex-3 rounded-[20px] text-[22px]">
+          {answered ? 'Clear' : 'More'}
+        </Button>
         <Button
           kind="voice"
           disabled={!draft}

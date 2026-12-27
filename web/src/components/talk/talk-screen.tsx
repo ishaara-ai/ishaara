@@ -2,18 +2,18 @@
 
 import { useEffect } from 'react';
 
-import { SpeakingBar, WaitingBar } from '@/components/bottom-bar';
-import { Button } from '@/components/button';
-import { GuessSheet } from '@/components/guess-sheet';
-import { HandIcon } from '@/components/icons';
-import { Notice } from '@/components/notice';
-import { ReplySheet } from '@/components/reply-sheet';
-import { StatusBar } from '@/components/status-bar';
-import { TalkLines } from '@/components/talk-lines';
-import { TypeSheet } from '@/components/type-sheet';
-import { Welcome } from '@/components/welcome';
+import { SpeakingBar, WaitingBar } from '@/components/reply/bottom-bar';
+import { Button } from '@/components/ui/button';
+import { GuessSheet } from '@/components/reply/guess-sheet';
+import { HandIcon } from '@/components/ui/icons';
+import { Notice } from '@/components/ui/notice';
+import { ReplySheet } from '@/components/reply/reply-sheet';
+import { StatusBar } from '@/components/talk/status-bar';
+import { TalkLines } from '@/components/talk/talk-lines';
+import { TypeSheet } from '@/components/reply/type-sheet';
+import { Welcome } from '@/components/talk/welcome';
 import { useConversation, type Conversation } from '@/hooks/use-conversation';
-import { hasAnswer } from '@/lib/turn';
+import { hasAnswer, joinPicks } from '@/lib/talk/turn';
 
 /** Keeps the page as tall as what's visible, so an iPhone keyboard doesn't cover the sheet. */
 function useVisibleHeight() {
@@ -47,8 +47,10 @@ export function TalkScreen() {
   return started ? <Talk conversation={conversation} /> : <Welcome conversation={conversation} />;
 }
 
+type TalkProps = { conversation: Conversation };
+
 /** The talk fills the screen. The user's side opens over the lower part, or beside it when wide. */
-function Talk({ conversation }: { conversation: Conversation }) {
+function Talk({ conversation }: TalkProps) {
   const { state, listening, dispatch } = conversation;
   const { speaking, panel, problem } = state;
   // A line that only holds the user's place leaves their sheet open.
@@ -81,7 +83,7 @@ function Talk({ conversation }: { conversation: Conversation }) {
         <TypeSheet key={panel} conversation={conversation} />
       ) : hasAnswer(state) ? (
         <WaitingBar
-          text={state.draft?.text ?? state.picks.map((pick) => pick.text).join(' ')}
+          text={state.draft?.text ?? joinPicks(state.picks)}
           onOpen={() => dispatch({ type: 'unfold' })}
         />
       ) : (
@@ -115,5 +117,3 @@ function Idle({ conversation: { state, listening, dispatch, interrupt } }: TalkP
     </div>
   );
 }
-
-type TalkProps = { conversation: Conversation };

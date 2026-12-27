@@ -58,11 +58,11 @@ Most of these were repeats of one test question, so treat them as a first look. 
 
 - **The voice is ready before the tap.** Bulbul v4 Pro has more emotion but can be slow. As soon as there's a sentence, its Pro clip is fetched silently. If it isn't ready when the user taps Speak, Flash is requested too and whichever arrives first plays. See [`use-speaker.ts`](web/src/hooks/use-speaker.ts).
 - **It must never change what someone meant.** Losing one "nahi" flips a sentence. When Hinglish is rewritten in Devanagari for the voice, the server compares word counts and speaks the original if they differ. Picked questions are added word for word. See [`speech.py`](server/speech.py) and [`replies.py`](server/replies.py).
-- **Buttons don't move under a finger.** New speech refreshes the suggestions, but they hold still once the user starts choosing. Anything said while a reply plays belongs to the next turn. One tested reducer holds these rules: [`turn.ts`](web/src/lib/turn.ts).
-- **It finds pauses on the device.** Live audio is cut into phrases by comparing speech with the noise level of the room, so the mic can stay on through a conversation. See [`pause-detector.ts`](web/src/lib/pause-detector.ts).
-- **Words show while people talk.** The web app streams speech to Sarvam and shows its quick guesses, then swaps in the accurate text. Only the accurate text can open a reply. If the stream drops, that text still arrives. See [`listen.py`](server/listen.py) and [`live.ts`](web/src/lib/live.ts).
+- **Buttons don't move under a finger.** New speech refreshes the suggestions, but they hold still once the user starts choosing. Anything said while a reply plays belongs to the next turn. One tested reducer holds these rules: [`turn.ts`](web/src/lib/talk/turn.ts).
+- **It finds pauses on the device.** Live audio is cut into phrases by comparing speech with the noise level of the room, so the mic can stay on through a conversation. See [`pause-detector.ts`](web/src/lib/audio/pause-detector.ts).
+- **Words show while people talk.** The web app streams speech to Sarvam and shows its quick guesses, then swaps in the accurate text. Only the accurate text can open a reply. If the stream drops, that text still arrives. See [`listen.py`](server/listen.py) and [`live.ts`](web/src/lib/server/live.ts).
 - **Model output is checked.** Suggestions must match a strict JSON schema. Bad JSON, repeats or too few answers trigger one more try.
-- **Browser audio has traps.** Safari only lets a page play sound later if a tap has started that same player, so one player is kept and started during the tap. See [`player.ts`](web/src/lib/player.ts).
+- **Browser audio has traps.** Safari only lets a page play sound later if a tap has started that same player, so one player is kept and started during the tap. See [`player.ts`](web/src/lib/audio/player.ts).
 
 ## Stack
 

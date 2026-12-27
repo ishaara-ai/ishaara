@@ -1,4 +1,5 @@
-import { toWav } from '@/lib/wav';
+import type { Samples } from '@/lib/audio/pcm';
+import { toWav } from '@/lib/audio/wav';
 
 // `next.config.ts` passes this on to the server.
 const API_URL = '/api';
@@ -15,6 +16,8 @@ export const VOICE: Voice = 'male';
 // What the server accepts.
 const MAX_LINE = 2000;
 const MAX_AVOID = 30;
+/** The longest line it will speak. */
+export const MAX_SPOKEN = 400;
 
 export class ApiError extends Error {
   code: string;
@@ -30,6 +33,11 @@ const MESSAGES: Record<string, string> = {
   rate_limited: 'Too many requests. Please wait a moment.',
   upstream_failed: 'Something went wrong. Please try again.',
 };
+
+/** What to tell the user about something that failed. */
+export function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : MESSAGES.upstream_failed;
+}
 
 // The connection closes when it isn't used for a while, and opening one can take half a second.
 const STAYS_OPEN_MS = 20_000;
@@ -115,7 +123,7 @@ const STUCK_MS = 5000;
 
 /** Turns one recorded phrase into text. Tries twice, since a lost phrase can't be said again. */
 export async function transcribe(
-  samples: Int16Array<ArrayBuffer>,
+  samples: Samples,
   sampleRate: number,
   signal: AbortSignal
 ): Promise<string> {

@@ -1,3 +1,5 @@
+import type { Samples } from '@/lib/audio/pcm';
+
 /** Where live words come from. `next.config.ts` works it out from the server's address. */
 const LIVE_URL = process.env.LIVE_URL;
 
@@ -15,7 +17,7 @@ export class LiveWords {
   private refresh: ReturnType<typeof setTimeout> | undefined;
   private talking = false;
   /** Everything for the server that was ready before the connection was. */
-  private waiting: (string | Int16Array<ArrayBuffer>)[] = [];
+  private waiting: (string | Samples)[] = [];
   /** The phrases sent on this connection. The server counts them from 1. */
   private ids: number[] = [];
 
@@ -53,11 +55,12 @@ export class LiveWords {
     const { socket } = this;
     this.socket = null;
     this.talking = false;
+    this.waiting = [];
     socket?.close();
   }
 
   /** Starts a phrase, with the audio from just before it. */
-  begin(id: number, samples: Int16Array<ArrayBuffer>) {
+  begin(id: number, samples: Samples) {
     this.open();
     if (!this.socket) return;
     this.talking = true;
@@ -66,7 +69,7 @@ export class LiveWords {
     this.send(samples);
   }
 
-  add(samples: Int16Array<ArrayBuffer>) {
+  add(samples: Samples) {
     if (this.talking) this.send(samples);
   }
 
@@ -75,7 +78,7 @@ export class LiveWords {
     this.talking = false;
   }
 
-  private send(message: string | Int16Array<ArrayBuffer>) {
+  private send(message: string | Samples) {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(message);
     else this.waiting.push(message);
   }

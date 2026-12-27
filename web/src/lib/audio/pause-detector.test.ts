@@ -1,4 +1,4 @@
-// Run from app/:  node --experimental-strip-types --test src/lib/pause-detector.test.ts
+// Run from web/:  npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 

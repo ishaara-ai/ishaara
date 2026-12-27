@@ -1,5 +1,5 @@
-import { Button } from '@/components/button';
-import { useBars } from '@/lib/bars';
+import { Button } from '@/components/ui/button';
+import { useBars } from '@/hooks/use-bars';
 
 type StatusBarProps = { listening: boolean; speaking: boolean; onToggle: () => void };
 

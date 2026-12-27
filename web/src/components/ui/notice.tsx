@@ -1,5 +1,5 @@
-import { Button } from '@/components/button';
-import type { Problem } from '@/lib/turn';
+import { Button } from '@/components/ui/button';
+import type { Problem } from '@/lib/talk/turn';
 
 type NoticeProps = { problem: Problem; onRetry: () => void };
 

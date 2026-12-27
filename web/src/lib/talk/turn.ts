@@ -1,16 +1,16 @@
-import type { Line, Suggestion, Tone } from '@/lib/api';
+import type { Line, Suggestion, Tone } from '@/lib/server/api';
 
 export type Draft = { text: string; tone: Tone };
-export type Problem = { message: string; fix?: 'settings' | 'retry' };
+export type Problem = { message: string; fix?: 'retry' };
 
 /** One line of the conversation on screen. */
-export type TalkLine = { id: number; who: Line['who']; text: string };
+type TalkLine = { id: number; who: Line['who']; text: string };
 
 /** The family line being answered, with the lines said just before it. */
-export type Target = { id: number; text: string; before: Line[] };
+type Target = { id: number; text: string; before: Line[] };
 
 /** What covers the lower part of the screen. `typing` adds words, `editing` rewrites the sentence. */
-export type Panel = 'closed' | 'reply' | 'guesses' | 'typing' | 'editing';
+type Panel = 'closed' | 'reply' | 'guesses' | 'typing' | 'editing';
 
 /** The line being spoken now. */
 type Speaking = {
@@ -100,6 +100,9 @@ export const START: TurnState = {
   panel: 'closed',
 };
 
+/** The reply sheet has room for this many. The rest can still come up under "More". */
+export const MAX_ANSWERS = 5;
+
 const MAX_LINES = 60;
 
 // The server takes no more than this.
@@ -127,12 +130,17 @@ export function ownWords(state: TurnState): string {
   return parts(state).find((pick) => pick.label === OWN_WORDS)?.text ?? '';
 }
 
+/** The picks said one after another. They still mean what the user chose. */
+export function joinPicks(picks: Suggestion[]) {
+  return picks.map((pick) => pick.text).join(' ');
+}
+
 /** What needs an answer: the chosen line, or everything said since the last reply. */
 export function askingAbout(state: TurnState): string {
   return state.target?.text ?? state.heard;
 }
 
-export function isQuestion(text: string) {
+function isQuestion(text: string) {
   return /[?？]["'”’]?\s*$/.test(text);
 }
 
@@ -219,6 +227,9 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       const { id, text } = action;
       if (!text) return settle(state, id);
       if (id <= state.settled) return state;
+      // The same guess can come twice, which shouldn't redraw the screen.
+      const last = state.live.at(-1);
+      if (last?.id === id && last.text === text) return state;
       return { ...state, live: [...state.live.filter((guess) => guess.id !== id), { id, text }] };
     }
     case 'heard':

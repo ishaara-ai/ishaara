@@ -1,21 +1,20 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { wakeServer } from '@/lib/api';
-import { bars } from '@/lib/bars';
-import { LiveWords } from '@/lib/live';
-import { askForMic, closeMic, SAMPLE_RATE, startMic } from '@/lib/mic';
-import { loudness, PauseDetector } from '@/lib/pause-detector';
-import type { Problem } from '@/lib/turn';
-
-type Audio = Int16Array<ArrayBuffer>;
+import { wakeServer } from '@/lib/server/api';
+import { bars } from '@/hooks/use-bars';
+import { LiveWords } from '@/lib/server/live';
+import { askForMic, closeMic, SAMPLE_RATE, startMic } from '@/lib/audio/mic';
+import { loudness, PauseDetector } from '@/lib/audio/pause-detector';
+import type { Samples } from '@/lib/audio/pcm';
+import type { Problem } from '@/lib/talk/turn';
 
 type Heard = {
   /** The words so far of the phrase being said. Empty if it was only a noise. */
   onWords: (id: number, text: string) => void;
   /** A phrase that may be over, or null if they went on talking. */
-  onQuiet: (samples: Audio | null) => void;
+  onQuiet: (samples: Samples | null) => void;
   /** A finished phrase: at every pause, and when listening stops. */
-  onPhrase: (id: number, samples: Audio) => void;
+  onPhrase: (id: number, samples: Samples) => void;
 };
 
 /** Keeps the mic on, and reports what is said. `onWords` must not change between renders. */
@@ -30,7 +29,7 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
 
   useEffect(wakeServer, []);
 
-  function onSamples(samples: Audio) {
+  function onSamples(samples: Samples) {
     // Audio already on its way when the mic stopped.
     if (!active.current) return;
     const db = loudness(samples);
@@ -48,7 +47,7 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     }
   }
 
-  function finish(phrase: Audio | null) {
+  function finish(phrase: Samples | null) {
     live.end();
     if (phrase) onPhrase(phraseId.current, phrase);
     else onWords(phraseId.current, '');
@@ -62,11 +61,11 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     wakeServer();
     live.open();
     try {
-      const problem = await askForMic();
-      if (problem) {
+      const message = await askForMic();
+      if (message) {
         active.current = false;
         live.close();
-        return problem;
+        return { message };
       }
       detector.reset();
       bars.flatten();

@@ -1,3 +1,5 @@
+import type { Samples } from '@/lib/audio/pcm';
+
 /** Mic buffers arrive about every 100 ms, so all lengths below are counted in ms. */
 const PAUSE_MS = 800;
 // Kept from before the first loud buffer, so a soft first sound isn't cut off.
@@ -25,7 +27,7 @@ export function loudness(samples: Int16Array): number {
   return 20 * Math.log10(Math.max(rms, 1e-6));
 }
 
-function join(chunks: Chunk[]): Int16Array<ArrayBuffer> {
+function join(chunks: Chunk[]): Samples {
   const joined = new Int16Array(chunks.reduce((total, chunk) => total + chunk.samples.length, 0));
   let offset = 0;
   for (const { samples } of chunks) {
@@ -69,7 +71,7 @@ export class PauseDetector {
   }
 
   /** Adds a buffer, with its loudness if already known. Returns the finished phrase if it ended with a pause. */
-  push(samples: Int16Array, sampleRate: number, db = loudness(samples)): Int16Array<ArrayBuffer> | null {
+  push(samples: Int16Array, sampleRate: number, db = loudness(samples)): Samples | null {
     const ms = (samples.length / sampleRate) * 1000;
     const loud = db > this.threshold();
     this.trackRoom(db, ms);
@@ -91,7 +93,7 @@ export class PauseDetector {
   }
 
   /** Ends the current phrase now. Returns null if nothing was said. */
-  flush(): Int16Array<ArrayBuffer> | null {
+  flush(): Samples | null {
     const { chunks, speechMs } = this;
     let extra = this.silenceMs - TAIL_MS;
     while (chunks.length > 0 && extra >= chunks[chunks.length - 1].ms) {

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 
-import { fetchSpeech, type Model } from '@/lib/api';
-import { prime, start } from '@/lib/player';
-import type { Draft } from '@/lib/turn';
+import { fetchSpeech, type Model } from '@/lib/server/api';
+import { prime, start } from '@/lib/audio/player';
+import type { Draft } from '@/lib/talk/turn';
 
 type Prepared = { draft: Draft; url: Promise<string>; ready: string | null; drop: () => void };
 

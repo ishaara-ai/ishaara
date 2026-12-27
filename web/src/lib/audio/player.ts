@@ -1,4 +1,4 @@
-import { toWav } from '@/lib/wav';
+import { toWav } from '@/lib/audio/wav';
 
 // Safari only lets a player start by itself after a tap has started it once, so one player is
 // kept for the whole visit.
