@@ -1,5 +1,4 @@
-import { toPcm16 } from '@/lib/pcm';
-import type { Problem } from '@/lib/turn';
+import { toPcm16, type Samples } from '@/lib/audio/pcm';
 
 // Hands over audio every 100 ms.
 const WORKLET = `
@@ -58,10 +57,10 @@ function loadWorklet(audio: AudioContext) {
   return worklet;
 }
 
-/** Opening the mic is how a browser asks. Resolves with a problem if the answer is no. */
-export async function askForMic(): Promise<Problem | null> {
+/** Opening the mic is how a browser asks. Resolves with what went wrong, or null if it opened. */
+export async function askForMic(): Promise<string | null> {
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
-    return { message: "This browser can't use the mic. Please open Ishaara in Chrome or Safari." };
+    return "This browser can't use the mic. Please open Ishaara in Chrome or Safari.";
   }
   // Safari only allows this during the tap, so it comes before anything slow.
   context ??= new AudioContext();
@@ -75,17 +74,14 @@ export async function askForMic(): Promise<Problem | null> {
     return null;
   } catch (error) {
     const name = error instanceof DOMException ? error.name : '';
-    if (name === 'NotFoundError') return { message: "Couldn't find a mic on this device." };
+    if (name === 'NotFoundError') return "Couldn't find a mic on this device.";
     if (name !== 'NotAllowedError') throw error;
-    return {
-      message:
-        'Ishaara needs the mic to hear what people say. Allow the microphone for this site in your browser settings, then tap the mic again.',
-    };
+    return 'Ishaara needs the mic to hear what people say. Allow the microphone for this site in your browser settings, then tap the mic again.';
   }
 }
 
 /** Starts handing over audio. Call `askForMic` first. */
-export async function startMic(onSamples: (samples: Int16Array) => void) {
+export async function startMic(onSamples: (samples: Samples) => void) {
   const audio = context;
   const source = media;
   if (!audio || !source) throw new Error('The mic is not open.');

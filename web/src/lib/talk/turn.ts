@@ -1,16 +1,16 @@
-import type { Line, Suggestion, Tone } from '@/lib/api';
+import type { Line, Suggestion, Tone } from '@/lib/server/api';
 
 export type Draft = { text: string; tone: Tone };
-export type Problem = { message: string; fix?: 'settings' | 'retry' };
+export type Problem = { message: string; fix?: 'retry' };
 
 /** One line of the conversation on screen. */
-export type TalkLine = { id: number; who: Line['who']; text: string };
+type TalkLine = { id: number; who: Line['who']; text: string };
 
 /** The family line being answered, with the lines said just before it. */
-export type Target = { id: number; text: string; before: Line[] };
+type Target = { id: number; text: string; before: Line[] };
 
 /** What covers the lower part of the screen. `typing` adds words, `editing` rewrites the sentence. */
-export type Panel = 'closed' | 'reply' | 'guesses' | 'typing' | 'editing';
+type Panel = 'closed' | 'reply' | 'guesses' | 'typing' | 'editing';
 
 /** The line being spoken now. */
 type Speaking = {
@@ -28,6 +28,10 @@ export type TurnState = {
   heard: string;
   /** Phrases still being turned into text. */
   pending: number;
+  /** Quick guesses at phrases that have no final text yet, oldest first. They still change. */
+  live: { id: number; text: string }[];
+  /** The newest phrase that needs no more guesses. They can arrive late. */
+  settled: number;
   history: Line[];
   suggestions: Suggestion[];
   /** Every label shown for this question, so "More" can offer new ones. */
@@ -52,8 +56,9 @@ export type TurnState = {
 
 export type TurnAction =
   | { type: 'phrase' }
-  | { type: 'heard'; text: string }
-  | { type: 'missed'; problem: Problem | null }
+  | { type: 'words'; id: number; text: string }
+  | { type: 'heard'; id: number; text: string }
+  | { type: 'missed'; id: number; problem: Problem | null }
   | { type: 'suggested'; heard: string; suggestions: Suggestion[] }
   | { type: 'suggestFailed'; message: string }
   | { type: 'more' }
@@ -78,6 +83,8 @@ export type TurnAction =
 export const START: TurnState = {
   heard: '',
   pending: 0,
+  live: [],
+  settled: 0,
   history: [],
   suggestions: [],
   shown: [],
@@ -92,6 +99,9 @@ export const START: TurnState = {
   target: null,
   panel: 'closed',
 };
+
+/** The reply sheet has room for this many. The rest can still come up under "More". */
+export const MAX_ANSWERS = 5;
 
 const MAX_LINES = 60;
 
@@ -120,12 +130,17 @@ export function ownWords(state: TurnState): string {
   return parts(state).find((pick) => pick.label === OWN_WORDS)?.text ?? '';
 }
 
+/** The picks said one after another. They still mean what the user chose. */
+export function joinPicks(picks: Suggestion[]) {
+  return picks.map((pick) => pick.text).join(' ');
+}
+
 /** What needs an answer: the chosen line, or everything said since the last reply. */
 export function askingAbout(state: TurnState): string {
   return state.target?.text ?? state.heard;
 }
 
-export function isQuestion(text: string) {
+function isQuestion(text: string) {
   return /[?？]["'”’]?\s*$/.test(text);
 }
 
@@ -189,6 +204,12 @@ function addSpoken(lines: TalkLine[], { text, after }: Speaking): TalkLine[] {
   return [...lines.slice(0, at), mine, ...lines.slice(at)];
 }
 
+/** Drops the guesses for a phrase, now that it has its final text or turned out to be noise. */
+function settle(state: TurnState, id: number): TurnState {
+  const live = state.live.filter((guess) => guess.id !== id);
+  return { ...state, live, settled: Math.max(state.settled, id) };
+}
+
 function draftFor(picks: Suggestion[]): Draft | null {
   return picks.length === 1 ? { text: picks[0].text, tone: picks[0].tone } : null;
 }
@@ -202,9 +223,18 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
   switch (action.type) {
     case 'phrase':
       return { ...state, pending: state.pending + 1 };
+    case 'words': {
+      const { id, text } = action;
+      if (!text) return settle(state, id);
+      if (id <= state.settled) return state;
+      // The same guess can come twice, which shouldn't redraw the screen.
+      const last = state.live.at(-1);
+      if (last?.id === id && last.text === text) return state;
+      return { ...state, live: [...state.live.filter((guess) => guess.id !== id), { id, text }] };
+    }
     case 'heard':
       return refresh({
-        ...state,
+        ...settle(state, action.id),
         pending: state.pending - 1,
         heard: `${state.heard} ${action.text}`.trim(),
         lines: [
@@ -214,7 +244,11 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
         problem: null,
       });
     case 'missed':
-      return { ...state, pending: state.pending - 1, problem: action.problem ?? state.problem };
+      return {
+        ...settle(state, action.id),
+        pending: state.pending - 1,
+        problem: action.problem ?? state.problem,
+      };
     case 'suggested': {
       const labels = action.suggestions.map((suggestion) => suggestion.label);
       return {
@@ -271,7 +305,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'unfold':
       return { ...state, panel: state.target ? 'reply' : 'typing' };
     case 'forget':
-      return { ...START, pending: state.pending };
+      return { ...START, pending: state.pending, settled: state.settled };
     case 'composed':
       return { ...state, draft: { text: action.text, tone: sharedTone(state.picks) } };
     case 'edited': {
@@ -300,6 +334,8 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       const next = {
         ...START,
         pending: state.pending,
+        live: state.live,
+        settled: state.settled,
         history: history.slice(-MAX_HISTORY),
         heard,
         lines: addSpoken(state.lines, state.speaking).slice(-MAX_LINES),
@@ -312,7 +348,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       return { ...state, problem: action.problem };
     case 'ended': {
       const unfinished = state.heard || state.pending || answering(state) || state.panel !== 'closed';
-      return unfinished ? state : { ...START, problem: state.problem };
+      return unfinished ? state : { ...START, problem: state.problem, settled: state.settled };
     }
   }
 }

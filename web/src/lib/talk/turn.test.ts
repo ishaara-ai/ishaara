@@ -1,8 +1,8 @@
-// Run from app/:  node --experimental-strip-types --test src/lib/turn.test.ts
+// Run from web/:  npm test
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { Suggestion } from './api.ts';
+import type { Suggestion } from '../server/api.ts';
 import { ownWords, START, turnReducer, type TurnAction, type TurnState } from './turn.ts';
 
 const yes: Suggestion = { label: 'Haan zaroor', text: 'Haan, zaroor aaunga.', tone: 'warm' };
@@ -13,7 +13,7 @@ function run(actions: TurnAction[], from: TurnState = START) {
   return actions.reduce(turnReducer, from);
 }
 
-const phrase = (text: string): TurnAction[] => [{ type: 'phrase' }, { type: 'heard', text }];
+const phrase = (text: string): TurnAction[] => [{ type: 'phrase' }, { type: 'heard', id: 0, text }];
 const suggested = (heard: string, ...suggestions: Suggestion[]): TurnAction => ({
   type: 'suggested',
   heard,
@@ -92,7 +92,7 @@ test('words that arrive while speaking start the next turn', () => {
       { type: 'phrase' },
       toggle(yes),
       { type: 'speak', text: yes.text, from: 'draft' },
-      { type: 'heard', text: 'Kitne baje?' },
+      { type: 'heard', id: 0, text: 'Kitne baje?' },
       { type: 'spoken' },
     ],
     asked
@@ -182,7 +182,7 @@ test('a spoken reply goes before what was said after the tap, and that can open 
       toggle(yes),
       { type: 'phrase' },
       { type: 'speak', text: yes.text, from: 'draft' },
-      { type: 'heard', text: 'Kitne baje?' },
+      { type: 'heard', id: 0, text: 'Kitne baje?' },
       { type: 'offer' },
       { type: 'spoken' },
       { type: 'offer' },
@@ -228,4 +228,33 @@ test('guesses that are up to date show at once', () => {
   const state = run([{ type: 'show', panel: 'guesses' }], asked);
   assert.deepEqual(state.suggestions, [yes, late]);
   assert.equal(state.wanted, false);
+});
+
+const words = (id: number, text: string): TurnAction => ({ type: 'words', id, text });
+
+test('live words show until the final text takes their place', () => {
+  const talking = run([words(1, 'Khana'), words(1, 'Khana kha liya')]);
+  assert.deepEqual(talking.live, [{ id: 1, text: 'Khana kha liya' }]);
+  assert.equal(talking.heard, '');
+  assert.equal(talking.wanted, false);
+  const done = run([{ type: 'phrase' }, { type: 'heard', id: 1, text: 'Khana kha liya?' }], talking);
+  assert.deepEqual(done.live, []);
+  assert.equal(done.lines.length, 1);
+});
+
+test('a late guess does not come back after the final text', () => {
+  const done = run([words(1, 'Khana'), { type: 'phrase' }, { type: 'heard', id: 1, text: 'Khana?' }]);
+  assert.deepEqual(run([words(1, 'Khana')], done).live, []);
+});
+
+test('the final text of one phrase leaves the next one on screen', () => {
+  const both = run([words(1, 'Khana'), { type: 'phrase' }, words(2, 'Chai')]);
+  const state = run([{ type: 'heard', id: 1, text: 'Khana?' }], both);
+  assert.deepEqual(state.live, [{ id: 2, text: 'Chai' }]);
+});
+
+test('a noise or a missed phrase leaves no guess behind', () => {
+  assert.deepEqual(run([words(1, 'Hm'), words(1, '')]).live, []);
+  const missed: TurnAction[] = [{ type: 'phrase' }, { type: 'missed', id: 1, problem: null }];
+  assert.deepEqual(run([words(1, 'Hm'), ...missed]).live, []);
 });

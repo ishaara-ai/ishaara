@@ -1,4 +1,4 @@
-import { ChevronIcon, VoiceIcon } from '@/components/icons';
+import { ChevronIcon, VoiceIcon } from '@/components/ui/icons';
 
 const BAR =
   'sheet-in mx-3.5 mb-[max(1.125rem,env(safe-area-inset-bottom))] flex shrink-0 items-center gap-3 rounded-3xl bg-reply-bg text-reply-text wide:m-6 wide:w-[440px] wide:self-end';

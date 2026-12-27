@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
-import type { TurnState } from '@/lib/turn';
+import type { TurnState } from '@/lib/talk/turn';
 
 type TalkLinesProps = {
   state: TurnState;
@@ -33,7 +33,7 @@ function sizeOf(calm: boolean, age: number, text: string) {
 
 /** Everything said, newest last. Tapping a family line starts a reply to it. */
 export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
-  const { pending, target, panel } = state;
+  const { pending, live, target, panel } = state;
   const box = useRef<HTMLDivElement>(null);
   // False while the user has scrolled up to read something older.
   const following = useRef(true);
@@ -41,18 +41,18 @@ export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
   const lines =
     panel === 'closed' ? state.lines : state.lines.filter((line) => line.id !== target?.id);
 
-  useEffect(() => {
+  const follow = useEffectEvent(() => {
     const element = box.current;
-    if (!element) return;
-    const follow = () => {
-      if (following.current) element.scrollTop = element.scrollHeight;
-    };
-    follow();
-    // Also when the sheet opens or the keyboard comes up.
-    const observer = new ResizeObserver(follow);
-    observer.observe(element);
+    if (element && following.current) element.scrollTop = element.scrollHeight;
+  });
+  useEffect(() => follow(), [lines.length, pending, live, calm]);
+  // Also when the sheet opens or the keyboard comes up.
+  useEffect(() => {
+    if (!box.current) return;
+    const observer = new ResizeObserver(() => follow());
+    observer.observe(box.current);
     return () => observer.disconnect();
-  }, [lines.length, pending, calm]);
+  }, []);
 
   return (
     <div
@@ -62,14 +62,14 @@ export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
       }}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 pb-3">
       <div aria-live="polite" className="mt-auto flex flex-col gap-2.5">
-        {listening && state.lines.length === 0 && !pending && (
+        {listening && state.lines.length === 0 && !pending && live.length === 0 && (
           <p className="px-2.5 text-[27px] leading-[37px] font-medium text-talk-older-1">
             Talk normally. The words will show here.
           </p>
         )}
         {lines.map((line, index) => {
           // The user knows what they said, so their own line is never the largest.
-          const age = lines.length - 1 - index + (line.who === 'user' ? 1 : 0);
+          const age = lines.length + live.length - 1 - index + (line.who === 'user' ? 1 : 0);
           const size = `text-pretty ${sizeOf(calm, age, line.text)}`;
           return line.who === 'user' ? (
             <p key={line.id} className={`px-2.5 ${size}`}>
@@ -88,7 +88,16 @@ export function TalkLines({ state, listening, calm, onReply }: TalkLinesProps) {
             </button>
           );
         })}
-        {pending > 0 && (
+        {/* Lighter, because they still change. Screen readers wait for the final text. */}
+        {live.map(({ id, text }, index) => (
+          <p
+            key={id}
+            aria-hidden
+            className={`px-2.5 py-0.5 text-pretty opacity-70 ${sizeOf(calm, live.length - 1 - index, text)}`}>
+            {text}
+          </p>
+        ))}
+        {pending > live.length && (
           <p className="px-2.5 text-xl leading-8 font-medium text-talk-older-2">
             Writing it down
             <span aria-hidden className="ml-2 inline-block h-5 w-[3px] animate-pulse bg-talk-latest align-[-3px]" />

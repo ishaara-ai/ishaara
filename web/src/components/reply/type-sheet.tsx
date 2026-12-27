@@ -1,13 +1,11 @@
 import { useState, type KeyboardEvent } from 'react';
 
-import { Button } from '@/components/button';
-import { VoiceIcon } from '@/components/icons';
-import { Sheet } from '@/components/sheet';
+import { SayButton } from '@/components/reply/say-button';
+import { Button } from '@/components/ui/button';
+import { Sheet } from '@/components/ui/sheet';
 import type { Conversation } from '@/hooks/use-conversation';
-import { ownWords } from '@/lib/turn';
-
-// What the server accepts for one spoken line.
-const MAX_LENGTH = 400;
+import { MAX_SPOKEN } from '@/lib/server/api';
+import { ownWords } from '@/lib/talk/turn';
 
 const OPENERS = ['Ek baat bolun?', 'Kuch poochna hai.'];
 
@@ -36,7 +34,7 @@ export function TypeSheet({ conversation }: { conversation: Conversation }) {
     } else if (words) {
       // Kept first, so Stop or a failed voice brings it back.
       keep();
-      speakNow(words, 'neutral', 'draft');
+      speakNow({ text: words, tone: 'neutral' }, 'draft');
     }
   }
 
@@ -71,17 +69,14 @@ export function TypeSheet({ conversation }: { conversation: Conversation }) {
       {!replying &&
         !words &&
         OPENERS.map((opener) => (
-          <Button
+          <SayButton
             key={opener}
-            kind="field"
-            aria-label={`Say now: ${opener}`}
+            text={opener}
             // Keeps the keyboard open.
             onPointerDown={(event) => event.preventDefault()}
-            onClick={() => speakNow(opener, 'neutral', 'hold')}
-            className="flex min-h-15 shrink-0 items-center gap-3.5 rounded-[18px] px-4 text-left text-[23px]">
-            <VoiceIcon />
-            {opener}
-          </Button>
+            onClick={() => speakNow({ text: opener, tone: 'neutral' }, 'hold')}
+            className="min-h-15"
+          />
         ))}
       <textarea
         aria-label="Type a few words"
@@ -89,7 +84,7 @@ export function TypeSheet({ conversation }: { conversation: Conversation }) {
         rows={2}
         enterKeyHint={replying ? 'done' : undefined}
         placeholder="Type in Hindi or Hinglish"
-        maxLength={MAX_LENGTH}
+        maxLength={MAX_SPOKEN}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}

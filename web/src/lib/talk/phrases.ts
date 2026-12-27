@@ -1,4 +1,4 @@
-import type { Voice } from '@/lib/api';
+import type { Voice } from '@/lib/server/api';
 
 export type Phrase = {
   label: string;
@@ -21,6 +21,9 @@ export const PHRASES: Phrase[] = [
     answers: false,
   },
 ];
+
+/** Asks everyone to wait, and keeps the user's place in the talk. */
+export const HOLD = PHRASES.find((phrase) => !phrase.answers)!;
 
 export function phraseUrl({ clip }: Phrase, voice: Voice) {
   return `/phrases/${clip}-${voice}.mp3`;

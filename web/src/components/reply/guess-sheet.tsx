@@ -1,8 +1,9 @@
-import { Button } from '@/components/button';
-import { VoiceIcon } from '@/components/icons';
-import { Sheet } from '@/components/sheet';
+import { SayButton } from '@/components/reply/say-button';
+import { Button } from '@/components/ui/button';
+import { Sheet } from '@/components/ui/sheet';
 import type { Conversation } from '@/hooks/use-conversation';
-import type { Suggestion } from '@/lib/api';
+import type { Suggestion } from '@/lib/server/api';
+import { HOLD } from '@/lib/talk/phrases';
 
 const MAX_GUESSES = 3;
 const AGAIN: Suggestion = { label: 'Phir se', text: 'Phir se bolo?', tone: 'neutral' };
@@ -20,7 +21,7 @@ export function GuessSheet({ conversation }: { conversation: Conversation }) {
       title={
         <p aria-live="polite" className="text-[21px] leading-7 font-medium">
           {speaking ? 'Phone is saying: ' : 'Phone said: '}
-          <b className="font-semibold whitespace-nowrap">“Ek minute”</b>
+          <b className="font-semibold whitespace-nowrap">“{HOLD.label}”</b>
         </p>
       }>
       {wanted &&
@@ -35,15 +36,12 @@ export function GuessSheet({ conversation }: { conversation: Conversation }) {
           </p>
         ))}
       {guesses.map(({ text, tone }) => (
-        <Button
+        <SayButton
           key={text}
-          kind="field"
-          aria-label={`Say now: ${text}`}
-          onClick={() => speakNow(text, tone, 'draft')}
-          className="flex min-h-17 shrink-0 items-center gap-3.5 rounded-[18px] px-4 py-1.5 text-left text-[23px] leading-[30px]">
-          <VoiceIcon />
-          {text}
-        </Button>
+          text={text}
+          onClick={() => speakNow({ text, tone }, 'draft')}
+          className="min-h-17 py-1.5 leading-[30px]"
+        />
       ))}
       <Button
         kind="solid"

@@ -1,9 +1,9 @@
 import Image from 'next/image';
 import { useSyncExternalStore } from 'react';
 
-import { Button } from '@/components/button';
-import { MicIcon } from '@/components/icons';
-import { Notice } from '@/components/notice';
+import { Button } from '@/components/ui/button';
+import { MicIcon } from '@/components/ui/icons';
+import { Notice } from '@/components/ui/notice';
 import type { Conversation } from '@/hooks/use-conversation';
 
 const never = () => () => {};
