@@ -40,7 +40,7 @@ tone: how it should sound. Use neutral unless another tone clearly fits."""
 
 COMPOSE = """
 The user picked several short answers. Join them into one natural reply of at most 2 short sentences.
-Keep the meaning of every pick, including every "nahi". Add only small joining words such as "par", "aur" or "toh".
+Keep every word of every pick, in the same order. Between picks you may add "par" or "aur". Add no other word, not even "toh", "main" or "mujhe".
 Answer with the reply only."""
 
 # Repeats what family said, or the model sometimes answers one of the examples instead.
@@ -81,6 +81,8 @@ EXAMPLES = [
     ),
 ]
 
+# All a joined reply may add between picks. "Kyunki" or "toh" would say one thing causes another.
+JOINING_WORDS = {"par", "lekin", "aur"}
 MEDICINE = re.compile(
     r"\b(?:dawa|dava|goli|tablet|medicine|injection|syrup)|दवा|गोली|टैबलेट|इंजेक्शन", re.I
 )
@@ -190,6 +192,28 @@ def key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+def spoken_words(text: str) -> list[str]:
+    """The words alone, in any script. Case and punctuation don't count."""
+    return [word for part in text.lower().split() if (word := part.strip(".,!?।'\"-"))]
+
+
+def only_joins(joined: str, picks: list[str]) -> bool:
+    """Whether a reply says every pick word for word, with nothing but a joining word in between."""
+    left = spoken_words(joined)
+    for n, pick in enumerate(picks):
+        if n and left and left[0] in JOINING_WORDS:
+            left.pop(0)
+        words = spoken_words(pick)
+        if left[: len(words)] != words:
+            return False
+        left = left[len(words) :]
+    return not left
+
+
+def as_picked(picks: list[str]) -> str:
+    return " ".join(pick if pick[-1] in ".!?।" else f"{pick}." for pick in map(str.strip, picks) if pick)
+
+
 def claims_medicine(text: str, said: str) -> bool:
     """Whether an answer states something about medicine when nobody brought it up."""
     return bool(MEDICINE.search(text)) and not text.endswith("?") and not MEDICINE.search(said)
@@ -244,5 +268,7 @@ async def compose(
         joined = await chat("compose", sarvam, messages, temperature=0.2, max_tokens=300)
         if not joined:
             raise AppError("upstream_failed")
-        statements = [joined]
+        # The model once turned "very tasty" into "I can't say how it is". Said one after another,
+        # the picks are less smooth but always true.
+        statements = [joined if only_joins(joined, statements) else as_picked(statements)]
     return " ".join(statements + questions)

@@ -302,6 +302,24 @@ def test_compose(sarvam):
     assert "- Haan.\n- Thodi der mein." in sarvam.calls[0]["messages"][-1]["content"]
 
 
+@pytest.mark.parametrize(
+    ("picks", "joined"),
+    [
+        # A real one: "very tasty" became "I can't say how it is".
+        (["Bahut achha bana hai.", "Thoda aur do"], "Bata nahi sakta kaisa bana hai, par thoda aur do."),
+        (["Chai chahiye.", "Roti nahi chahiye"], "Chai nahi chahiye par roti chahiye."),
+        (["Aaj nahi jaana.", "Dar lagta hai"], "Aaj jaana, dar lagta hai."),
+        (["Aaj nahi jaana.", "Dar lagta hai"], "Aaj nahi jaana kyunki dar lagta hai."),
+        (["Kuch nahi chahiye.", "Mere paas baitho"], "Kuch nahi chahiye, mere paas baitho aur."),
+        (["Kha lo.", "Shor mat karo"], "Kha lo toh shor mat karo."),
+        (["चाय दो।", "Cheeni mat daalna"], "Chai do par cheeni mat daalna."),
+    ],
+)
+def test_a_join_that_changes_the_words_is_not_used(sarvam, picks, joined):
+    sarvam.chat_answers = [joined]
+    assert compose(picks=picks).json() == {"text": f"{picks[0]} {picks[1]}."}
+
+
 def test_compose_keeps_questions_word_for_word(sarvam):
     assert compose(picks=["Kab?", "Haan."]).json() == {"text": "Haan. Kab?"}
     assert sarvam.calls == []
