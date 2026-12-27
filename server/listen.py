@@ -13,13 +13,14 @@ from urllib.parse import urlencode
 import websockets
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from sarvam import SPEECH_TO_TEXT, AppError, log, log_call, sarvam_key
+from sarvam import ANY_LANGUAGE_LIVE, SPEECH_TO_TEXT, AppError, log, log_call, sarvam_key
 
 router = APIRouter()
 
 SARVAM_URL = "wss://api.sarvam.ai/speech-to-text-realtime/ws?" + urlencode(
     {
         **SPEECH_TO_TEXT,
+        "language_code": ANY_LANGUAGE_LIVE,
         "stream_type": "fast",
         # The browser already finds the pauses. Sarvam bills for silence, so it never gets any.
         "endpointing": "manual",

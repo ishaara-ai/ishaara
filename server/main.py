@@ -13,7 +13,15 @@ from starlette.formparsers import MultiPartParser
 import replies
 import speech
 from listen import router as listen_router
-from sarvam import FAST_OPTIONS, SPEECH_TO_TEXT, AppError, call_sarvam, get_sarvam, warm_up
+from sarvam import (
+    ANY_LANGUAGE,
+    FAST_OPTIONS,
+    SPEECH_TO_TEXT,
+    AppError,
+    call_sarvam,
+    get_sarvam,
+    warm_up,
+)
 
 # Clips must never touch the disk, so keep anything we accept in memory.
 MAX_CLIP_BYTES = 4 * 1024 * 1024
@@ -80,7 +88,10 @@ async def transcribe(
     result, headers = await call_sarvam(
         "transcribe",
         sarvam.speech_to_text.transcribe(
-            file=("clip.wav", clip, "audio/wav"), request_options=FAST_OPTIONS, **SPEECH_TO_TEXT
+            file=("clip.wav", clip, "audio/wav"),
+            language_code=ANY_LANGUAGE,
+            request_options=FAST_OPTIONS,
+            **SPEECH_TO_TEXT,
         ),
     )
     heard = result.transcript.strip()
