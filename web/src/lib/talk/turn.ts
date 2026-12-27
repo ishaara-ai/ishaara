@@ -52,6 +52,8 @@ export type TurnState = {
   /** Null while no particular line is being answered. */
   target: Target | null;
   panel: Panel;
+  /** The talk before this one, while "New talk" can still be undone. */
+  previous: TurnState | null;
 };
 
 export type TurnAction =
@@ -73,6 +75,8 @@ export type TurnAction =
   | { type: 'show'; panel: Panel }
   | { type: 'fold' }
   | { type: 'unfold' }
+  | { type: 'newTalk' }
+  | { type: 'undo' }
   | { type: 'forget' }
   | { type: 'speak'; text: string; from: 'draft' | 'answer' | 'hold' }
   | { type: 'spoken' }
@@ -98,6 +102,7 @@ export const START: TurnState = {
   lines: [],
   target: null,
   panel: 'closed',
+  previous: null,
 };
 
 /** The reply sheet has room for this many. The rest can still come up under "More". */
@@ -230,7 +235,8 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       // The same guess can come twice, which shouldn't redraw the screen.
       const last = state.live.at(-1);
       if (last?.id === id && last.text === text) return state;
-      return { ...state, live: [...state.live.filter((guess) => guess.id !== id), { id, text }] };
+      const live = [...state.live.filter((guess) => guess.id !== id), { id, text }];
+      return { ...state, live, previous: null };
     }
     case 'heard':
       return refresh({
@@ -242,6 +248,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           { id: nextId(state.lines), who: 'family' as const, text: action.text },
         ].slice(-MAX_LINES),
         problem: null,
+        previous: null,
       });
     case 'missed':
       return {
@@ -292,7 +299,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'reply':
       return replyTo(state, action.id);
     case 'show': {
-      const next = { ...state, panel: action.panel };
+      const next = { ...state, panel: action.panel, previous: null };
       if (action.panel !== 'guesses') return next;
       // One tap speaks a guess, so ones for an older line must never be on screen.
       const ready = !state.wanted && state.question === askingAbout(state);
@@ -304,8 +311,21 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       return refresh({ ...state, panel: 'closed', target: null });
     case 'unfold':
       return { ...state, panel: state.target ? 'reply' : 'typing' };
+    case 'newTalk':
+      // Phrases still being turned into text belong to the old talk, and are dropped with it.
+      return {
+        ...START,
+        settled: state.settled,
+        previous: { ...state, pending: 0, live: [], problem: null, previous: null },
+      };
+    case 'undo': {
+      if (!state.previous) return state;
+      // Anything being said now carries on in the old talk.
+      const { pending, live, settled, problem } = state;
+      return { ...state.previous, pending, live, settled, problem };
+    }
     case 'forget':
-      return { ...START, pending: state.pending, settled: state.settled };
+      return { ...state, previous: null };
     case 'composed':
       return { ...state, draft: { text: action.text, tone: sharedTone(state.picks) } };
     case 'edited': {
@@ -347,8 +367,10 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'problem':
       return { ...state, problem: action.problem };
     case 'ended': {
-      const unfinished = state.heard || state.pending || answering(state) || state.panel !== 'closed';
-      return unfinished ? state : { ...START, problem: state.problem, settled: state.settled };
+      // Stopping only pauses a talk. "New talk" is what clears it.
+      const started =
+        state.lines.length > 0 || state.pending || answering(state) || state.panel !== 'closed';
+      return started ? state : { ...START, problem: state.problem, settled: state.settled };
     }
   }
 }

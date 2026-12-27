@@ -63,6 +63,14 @@ export function KeyboardIcon({ className }: IconProps) {
   );
 }
 
+export function PlusIcon({ className }: IconProps) {
+  return (
+    <Icon className={className} width={2.4}>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
 export function MicIcon({ className }: IconProps) {
   return (
     <Icon className={className} width={2}>

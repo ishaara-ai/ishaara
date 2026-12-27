@@ -5,8 +5,8 @@ import { useEffect } from 'react';
 import { SpeakingBar, WaitingBar } from '@/components/reply/bottom-bar';
 import { Button } from '@/components/ui/button';
 import { GuessSheet } from '@/components/reply/guess-sheet';
-import { HandIcon } from '@/components/ui/icons';
-import { Notice } from '@/components/ui/notice';
+import { HandIcon, PlusIcon } from '@/components/ui/icons';
+import { Notice, UndoNotice } from '@/components/ui/notice';
 import { ReplySheet } from '@/components/reply/reply-sheet';
 import { StatusBar } from '@/components/talk/status-bar';
 import { TalkLines } from '@/components/talk/talk-lines';
@@ -35,14 +35,16 @@ function useVisibleHeight() {
 export function TalkScreen() {
   const conversation = useConversation();
   useVisibleHeight();
-  const { lines, pending, panel, speaking, draft } = conversation.state;
+  const { lines, pending, panel, speaking, draft, previous } = conversation.state;
   const started =
     conversation.listening ||
     lines.length > 0 ||
     pending > 0 ||
     panel !== 'closed' ||
     speaking !== null ||
-    draft !== null;
+    draft !== null ||
+    // The mic may still be starting, and Undo has to stay in reach.
+    previous !== null;
 
   return started ? <Talk conversation={conversation} /> : <Welcome conversation={conversation} />;
 }
@@ -52,7 +54,7 @@ type TalkProps = { conversation: Conversation };
 /** The talk fills the screen. The user's side opens over the lower part, or beside it when wide. */
 function Talk({ conversation }: TalkProps) {
   const { state, listening, dispatch } = conversation;
-  const { speaking, panel, problem } = state;
+  const { speaking, panel, problem, previous } = state;
   // A line that only holds the user's place leaves their sheet open.
   const reading = speaking !== null && (speaking.endsTurn || panel === 'closed');
   const open = !reading && panel !== 'closed';
@@ -72,6 +74,9 @@ function Talk({ conversation }: TalkProps) {
           onReply={(id) => dispatch({ type: 'reply', id })}
         />
         {problem && <Notice problem={problem} onRetry={() => dispatch({ type: 'retry' })} />}
+        {previous && (
+          <UndoNotice message="New talk started" onUndo={() => dispatch({ type: 'undo' })} />
+        )}
       </div>
       {reading ? (
         <SpeakingBar text={speaking.text} onStop={conversation.stopSpeaking} />
@@ -82,10 +87,13 @@ function Talk({ conversation }: TalkProps) {
       ) : panel === 'typing' || panel === 'editing' ? (
         <TypeSheet key={panel} conversation={conversation} />
       ) : hasAnswer(state) ? (
-        <WaitingBar
-          text={state.draft?.text ?? joinPicks(state.picks)}
-          onOpen={() => dispatch({ type: 'unfold' })}
-        />
+        <div className="flex shrink-0 flex-col wide:self-end">
+          <NewTalkButton onClick={conversation.newTalk} className="mb-3 ml-6 self-start" />
+          <WaitingBar
+            text={state.draft?.text ?? joinPicks(state.picks)}
+            onOpen={() => dispatch({ type: 'unfold' })}
+          />
+        </div>
       ) : (
         <Idle conversation={conversation} />
       )}
@@ -93,20 +101,22 @@ function Talk({ conversation }: TalkProps) {
   );
 }
 
-function Idle({ conversation: { state, listening, dispatch, interrupt } }: TalkProps) {
+function NewTalkButton({ onClick, className = '' }: { onClick: () => void; className?: string }) {
+  return (
+    <Button
+      kind="outline"
+      onClick={onClick}
+      className={`flex min-h-15 items-center gap-2 rounded-full pr-6 pl-4.5 text-[19px] ${className}`}>
+      <PlusIcon className="size-6" />
+      New talk
+    </Button>
+  );
+}
+
+function Idle({ conversation: { state, newTalk, interrupt } }: TalkProps) {
   return (
     <div className="flex shrink-0 items-center justify-between pt-2 pb-[max(2.25rem,env(safe-area-inset-bottom))] pl-6 wide:self-end">
-      {!listening && state.lines.length > 0 ? (
-        <Button
-          kind="outline"
-          disabled={state.pending > 0}
-          onClick={() => dispatch({ type: 'forget' })}
-          className="min-h-15 rounded-full px-5 text-[19px]">
-          Clear this talk
-        </Button>
-      ) : (
-        <span />
-      )}
+      {state.lines.length > 0 ? <NewTalkButton onClick={newTalk} /> : <span />}
       <button
         type="button"
         aria-label="Say something"

@@ -28,6 +28,9 @@ export function useTranscriber({ onText, onMissed }: Written) {
   // enough to end the phrase.
   const early = useRef<Sent | null>(null);
 
+  // Finished phrases that haven't been reported yet.
+  const waiting = useRef(new Set<Sent>());
+
   /** Takes a phrase that may be over, or null if they went on talking. */
   function sendEarly(samples: Samples | null) {
     early.current?.cancel();
@@ -36,22 +39,29 @@ export function useTranscriber({ onText, onMissed }: Written) {
 
   /** Takes a finished phrase. */
   function write(id: number, samples: Samples) {
-    let sent = early.current;
     // Any more talk would have made the phrase longer.
-    if (sent?.length !== samples.length) {
-      sent?.cancel();
-      sent = send(samples);
-    }
+    const same = early.current?.length === samples.length ? early.current : null;
+    if (!same) early.current?.cancel();
+    const sent = same ?? send(samples);
     early.current = null;
-    const { text } = sent;
+    waiting.current.add(sent);
     queue.current = queue.current.then(async () => {
       try {
-        onText(id, await text);
+        const text = await sent.text;
+        if (waiting.current.delete(sent)) onText(id, text);
       } catch (error) {
-        onMissed(id, error);
+        if (waiting.current.delete(sent)) onMissed(id, error);
       }
     });
   }
 
-  return { sendEarly, write };
+  /** Forgets every phrase that hasn't been reported, so none of them turns up later. */
+  function drop() {
+    sendEarly(null);
+    waiting.current.forEach((sent) => sent.cancel());
+    waiting.current.clear();
+    queue.current = Promise.resolve();
+  }
+
+  return { sendEarly, write, drop };
 }
