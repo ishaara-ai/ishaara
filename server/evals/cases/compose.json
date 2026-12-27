@@ -1,0 +1,22 @@
+[
+{"id":"c01","voice":"male","heard":"खाना खा लिया?","picks":["Nahi, abhi nahi khaya.","Thodi der mein kha lunga."]},
+{"id":"c02","voice":"female","heard":"चाय पियोगी?","picks":["Haan, chai chahiye.","Cheeni mat daalna."]},
+{"id":"c03","voice":"male","heard":"बाज़ार चलोगे?","picks":["Haan, chalo chalte hain.","Thodi der mein chalte hain.","Kya lena hai?"]},
+{"id":"c04","voice":"female","heard":"दवाई ले ली?","picks":["Haan, dawai le li.","Dard abhi kam nahi hua."]},
+{"id":"c05","voice":"male","heard":"आज दर्द कैसा है?","picks":["Dard thoda kam hai.","Neend nahi aayi."]},
+{"id":"c06","voice":"female","heard":"बुआ जी कल आ रही हैं।","picks":["Yeh toh achhi baat hai.","Kitne baje aayengi?"]},
+{"id":"c07","voice":"male","heard":"Doctor के पास आज चलें?","picks":["Aaj nahi jaana.","Kal chalte hain.","Mujhe dar lag raha hai."]},
+{"id":"c08","voice":"female","heard":"तुम नाराज़ हो क्या?","picks":["Nahi, naraaz nahi hoon.","Bas thak gayi hoon."]},
+{"id":"c09","voice":"male","heard":"दाल चावल या रोटी?","picks":["Dal chawal khaunga.","Roti nahi chahiye."]},
+{"id":"c10","voice":"female","heard":"AC चालू कर दूँ?","picks":["AC mat chalao.","Pankha chala do."]},
+{"id":"c11","voice":"male","heard":"मैं exam में fail हो गया।","picks":["Koi baat nahi.","Agli baar achha hoga.","Main tumhare saath hoon."]},
+{"id":"c12","voice":"female","heard":"Dressing अभी करें?","picks":["Haan, kar do.","Dheere se karna."]},
+{"id":"c13","voice":"male","heard":"शाम को घूमने चलोगे?","picks":["Mann toh hai.","Aaj himmat nahi hai."]},
+{"id":"c14","voice":"female","heard":"मेरा phone देखा क्या?","picks":["Nahi, maine nahi dekha.","Kamre mein dekh lo."]},
+{"id":"c15","voice":"male","heard":"खाना कैसा बना है?","picks":["Bahut achha bana hai.","Namak thoda kam hai.","Thoda aur de do."]},
+{"id":"c16","voice":"female","heard":"किसी दवाई से allergy है?","picks":["Mujhe nahi pata.","Mere bete se pooch lo."]},
+{"id":"c17","voice":"male","heard":"मैं late आऊँगी आज।","picks":["Theek hai.","Main jaag raha hoon.","Khana mat bhoolna."]},
+{"id":"c18","voice":"female","heard":"कुछ चाहिए?","picks":["Nahi, kuch nahi chahiye.","Bas mere paas baitho."]},
+{"id":"c19","voice":"male","heard":"साँस लेने में दिक्कत है?","picks":["Dikkat nahi hai.","Khaansi aa rahi hai."]},
+{"id":"c20","voice":"female","heard":"कहानी सुनाओ ना!","picks":["Haan, sunaungi.","Pehle khana kha lo.","Shor mat karo."]}
+]

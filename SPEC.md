@@ -74,7 +74,7 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 | `heard` | string | Everything family has said since the user's last reply |
 | `voice` | `male` or `female` | Sets the grammar of the answers |
 | `history` | list | The last 6 lines at most: `{ "who": "family" or "user", "text": "..." }` |
-| `avoid` | list of labels | Already shown, for More |
+| `avoid` | list of answers | Already shown, for More. Labels alone also work. More returns 3 to 5 new answers |
 
 ```json
 {
@@ -84,7 +84,7 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 }
 ```
 
-`label` is 1 or 2 words. `tone` is one of the 4 moods, or `neutral`. The server asks Sarvam a second time if the JSON is broken or there are fewer than 4 different answers.
+`label` is 1 or 2 words. `tone` is one of the 4 moods, or `neutral`. The server asks Sarvam a second time if the JSON is broken or there are too few different answers.
 
 **`POST /compose`** (JSON) takes `heard`, `voice`, `history` and `picks` (2 to 6 sentences), and returns `{ "text": "..." }`. Statements are joined by Sarvam. Questions are added word for word.
 
@@ -107,6 +107,7 @@ It returns MP3 bytes. Pro and Flash both support MP3.
 | --- | --- | --- |
 | `no_speech` | 422 | "Didn't catch that", with a record again button |
 | `too_long` | 413 | Asks for a shorter line or clip |
+| `nothing_new` | 422 | More found no other answers. Offers retry or typing |
 | `rate_limited` | 429 | Asks the user to wait a moment |
 | `upstream_failed` | 502 | Offers retry. Ek minute and saved lines still work |
 
@@ -344,6 +345,10 @@ Never cut a Must feature, the rules that always apply, or the Phase 5 install te
 | Dec 26 | 1 | Flash, 10 short lines, from the PC | Middle 0.35 s, slowest 0.56 s |
 | Dec 26 | 1 | 4 Pro requests at once, from the PC | All succeeded, slowest 0.84 s |
 | Dec 26 | 1 | One Pro tap in the emulator | 2.99 s, of which Sarvam took 2.73 s |
+| Dec 27 | 2 | [Evals](server/evals/README.md): end of question to answers, 20 turns from the PC | Middle 1.41 s, slowest 1.63 s, with the 0.8 s pause |
+| Dec 27 | 2 | Evals: `/suggest` on 50 questions, run twice | Always 4 to 6 answers. They covered 80% of what the user may want to say |
+| Dec 27 | 2 | Evals: More, 17 questions | Never gave 4 new answers. 14 failed with a 502 |
+| Dec 27 | 2 | Evals: More after the fix, 17 questions, run twice | Always 3 to 5 new answers. 8 of 131 stated something nobody had mentioned |
 
 ## Open questions
 

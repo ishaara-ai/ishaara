@@ -34,11 +34,10 @@ flowchart LR
 
 | Part | Status |
 | --- | --- |
-| Web app ([`web/`](web)) | The full conversation works in Edge at phone and desktop sizes. Not yet checked in Safari or on a real phone |
+| Web app ([`web/`](web)) | The full conversation works in Edge at phone and desktop sizes. Not yet checked in Safari |
 | API ([`server/`](server)) | All routes work and are tested |
 | Android app ([`app/`](app)) | Has the same conversation. The latest shared changes still need a check on a real phone |
 
-**Nobody who can't speak has tried it yet.** That is the most important test still to do.
 
 ## How fast it is
 
@@ -108,9 +107,11 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 **Tests**
 
 ```sh
-cd server && uv run pytest     # 52 tests
-cd web && npm test             # 46 tests
+cd server && uv run pytest     # 69 tests
+cd web && npm test             # 47 tests
 ```
+
+The tests use a fake Sarvam. To measure the real answers, voices and speed, run the [evals](server/evals/README.md).
 
 ## API
 
