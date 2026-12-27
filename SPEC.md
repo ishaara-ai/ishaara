@@ -46,6 +46,7 @@ The PRD says what we're building and why. This says how, in what order, and how 
 app/       Expo app
 server/    FastAPI backend and its tests
   main.py      The app and its routes
+  listen.py    Live words
   replies.py   Suggesting answers and joining picks
   speech.py    Turning a line into the user's voice
   sarvam.py    The Sarvam client, errors and logs
@@ -58,6 +59,13 @@ SPEC.md    This file
 The server keeps nothing between requests. The Sarvam key exists only in the server's environment.
 
 **`POST /transcribe`** (multipart form) takes `audio`, one WAV phrase of up to 25 seconds, and returns `{ "heard": "..." }`.
+
+**`WS /listen`** sends back live words while someone talks. Only the web app uses it. The final text always comes from `/transcribe`.
+
+- The browser sends `start`, then 16 kHz 16-bit mono audio in pieces of up to 16,000 bytes, then `stop`.
+- The server sends `{ "phrase": 1, "text": "..." }`. `phrase` counts the starts on this connection, and `text` replaces the text before it.
+- Only sites in `LISTEN_ORIGINS` may connect. It's a comma-separated list, and defaults to the live site and `http://localhost:3000`.
+- Sarvam bills this audio as well as the `/transcribe` audio, so nothing is sent during silence.
 
 **`POST /suggest`** (JSON) returns 4 to 6 answers to what was said.
 

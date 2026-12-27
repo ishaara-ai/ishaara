@@ -17,6 +17,7 @@ from sarvamai.core.api_error import ApiError
 load_dotenv()
 
 CHAT_MODEL = "sarvam-105b-conversations"
+# Live words and the final text must come from the same model.
 SPEECH_TO_TEXT = {"model": "saaras:v4", "mode": "codemix", "language_code": "hi-IN"}
 
 # Pro can take over a minute. No SDK retries: they would hide rate limits and

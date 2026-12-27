@@ -11,6 +11,7 @@ from starlette.formparsers import MultiPartParser
 
 import replies
 import speech
+from listen import router as listen_router
 from sarvam import FAST_OPTIONS, SPEECH_TO_TEXT, AppError, call_sarvam, get_sarvam, warm_up
 
 # Clips must never touch the disk, so keep anything we accept in memory.
@@ -26,6 +27,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
     max_age=86400,
 )
+app.include_router(listen_router)
 
 
 @app.exception_handler(AppError)

@@ -107,7 +107,7 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 **Tests**
 
 ```sh
-cd server && uv run pytest     # 41 tests
+cd server && uv run pytest     # 52 tests
 cd web && npm test             # 35 tests
 ```
 
@@ -116,6 +116,7 @@ cd web && npm test             # 35 tests
 | Route | Takes | Returns |
 | --- | --- | --- |
 | `POST /transcribe` | One WAV phrase | What was said |
+| `WS /listen` | Audio while someone talks | The words so far |
 | `POST /suggest` | What was said, the last few lines, the voice | 4 to 6 answers, each with a label, sentence and tone |
 | `POST /compose` | 2 to 6 picked sentences | One joined reply |
 | `POST /speak` | A line, a tone, the voice and the model | MP3 audio |

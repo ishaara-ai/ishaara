@@ -8,6 +8,7 @@ dependencies = [
     "python-dotenv",
     "python-multipart>=0.0.37",
     "sarvamai==0.1.54a1",
+    "websockets>=14",
 ]
 
 [dependency-groups]
