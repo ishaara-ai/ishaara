@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Suggestion } from './api.ts';
-import { START, turnReducer, type TurnAction, type TurnState } from './turn.ts';
+import { ownWords, START, turnReducer, type TurnAction, type TurnState } from './turn.ts';
 
 const yes: Suggestion = { label: 'Haan zaroor', text: 'Haan, zaroor aaunga.', tone: 'warm' };
 const late: Suggestion = { label: 'Late', text: 'Thoda late ho jaunga.', tone: 'neutral' };
@@ -124,4 +124,86 @@ test('stopping clears a finished conversation but keeps an unanswered question',
   );
   assert.equal(done.history.length, 2);
   assert.deepEqual(run([{ type: 'ended' }], done), START);
+});
+
+const talk = run([...phrase('Bua ka phone aaya tha.'), ...phrase('Tumhe chalna hai na?')]);
+const offered = run([{ type: 'offer' }], talk);
+
+test('a question opens a reply with the lines before it, and a statement does not', () => {
+  assert.equal(offered.panel, 'reply');
+  assert.equal(offered.target?.text, 'Tumhe chalna hai na?');
+  assert.deepEqual(offered.target?.before, [{ who: 'family', text: 'Bua ka phone aaya tha.' }]);
+  assert.equal(offered.wanted, true);
+  assert.equal(run([...phrase('Achha.'), { type: 'offer' }], talk).panel, 'closed');
+});
+
+test('answers to a line hold still while the talk goes on, even before a pick', () => {
+  const ready = run([suggested('Tumhe chalna hai na?', yes, late)], offered);
+  const later = run([...phrase('Kitne baje?'), { type: 'offer' }], ready);
+  assert.equal(later.target?.text, 'Tumhe chalna hai na?');
+  assert.deepEqual(later.suggestions, [yes, late]);
+  assert.equal(later.wanted, false);
+  assert.equal(later.lines.length, 3);
+});
+
+test('typing before the answers arrive does not cancel them', () => {
+  assert.equal(run([{ type: 'typed', text: 'Shayad' }], offered).wanted, true);
+});
+
+test('tapping an older line replies to that one', () => {
+  const state = run([{ type: 'reply', id: talk.lines[0].id }], offered);
+  assert.equal(state.target?.text, 'Bua ka phone aaya tha.');
+  assert.deepEqual(state.target?.before, []);
+  assert.equal(state.wanted, true);
+});
+
+test('folding keeps a started reply and drops an empty one', () => {
+  const ready = run([suggested('Tumhe chalna hai na?', yes)], offered);
+  const kept = run([toggle(yes), { type: 'fold' }, { type: 'unfold' }], ready);
+  assert.equal(kept.panel, 'reply');
+  assert.deepEqual(kept.picks, [yes]);
+  assert.equal(run([{ type: 'fold' }], ready).target, null);
+});
+
+test('typed words join the picks, and picks join an edited sentence', () => {
+  const state = run([toggle(yes), { type: 'typed', text: ' meetha main laaunga ' }], asked);
+  assert.deepEqual(state.picks.map((pick) => pick.text), [yes.text, 'meetha main laaunga']);
+  assert.equal(state.draft, null);
+  assert.equal(ownWords(state), 'meetha main laaunga');
+  assert.deepEqual(run([{ type: 'typed', text: '' }], state).picks, [yes]);
+  const edited = run([{ type: 'edited', text: 'Shayad.' }, toggle(late)], asked);
+  assert.deepEqual(edited.picks.map((pick) => pick.text), ['Shayad.', late.text]);
+});
+
+test('a spoken reply goes before what was said after the tap, and that can open the next reply', () => {
+  const state = run(
+    [
+      suggested('Tumhe chalna hai na?', yes),
+      toggle(yes),
+      { type: 'phrase' },
+      { type: 'speak', text: yes.text, from: 'draft' },
+      { type: 'heard', text: 'Kitne baje?' },
+      { type: 'offer' },
+      { type: 'spoken' },
+      { type: 'offer' },
+    ],
+    offered
+  );
+  assert.deepEqual(
+    state.lines.map((line) => line.text),
+    ['Bua ka phone aaya tha.', 'Tumhe chalna hai na?', yes.text, 'Kitne baje?']
+  );
+  assert.equal(new Set(state.lines.map((line) => line.id)).size, 4);
+  assert.deepEqual(state.history, [
+    { who: 'family', text: 'Tumhe chalna hai na?' },
+    { who: 'user', text: yes.text },
+  ]);
+  assert.equal(state.target?.text, 'Kitne baje?');
+});
+
+test('guesses do not change while they are on screen', () => {
+  const guessing = run([{ type: 'show', panel: 'guesses' }, ...phrase('Bolo na.')], asked);
+  assert.deepEqual(guessing.suggestions, [yes, late]);
+  assert.equal(guessing.wanted, false);
+  assert.equal(run([{ type: 'fold' }], guessing).wanted, true);
 });

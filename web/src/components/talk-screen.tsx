@@ -1,132 +1,119 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect } from 'react';
 
-import { AnswerGrid } from '@/components/answer-grid';
-import { HeardCard } from '@/components/heard-card';
-import { ListenBar } from '@/components/listen-bar';
-import { MicButton } from '@/components/mic-button';
+import { SpeakingBar, WaitingBar } from '@/components/bottom-bar';
+import { Button } from '@/components/button';
+import { GuessSheet } from '@/components/guess-sheet';
+import { HandIcon } from '@/components/icons';
 import { Notice } from '@/components/notice';
-import { PhraseRow } from '@/components/phrase-row';
-import { SentenceCard } from '@/components/sentence-card';
-import { Tile } from '@/components/tile';
-import { Waveform } from '@/components/waveform';
+import { ReplySheet } from '@/components/reply-sheet';
+import { StatusBar } from '@/components/status-bar';
+import { TalkLines } from '@/components/talk-lines';
+import { TypeSheet } from '@/components/type-sheet';
+import { Welcome } from '@/components/welcome';
 import { useConversation, type Conversation } from '@/hooks/use-conversation';
+import { hasAnswer } from '@/lib/turn';
+
+/** Keeps the page as tall as what's visible, so an iPhone keyboard doesn't cover the sheet. */
+function useVisibleHeight() {
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const fit = () => {
+      // Zooming in also changes the height, and shouldn't squash the page.
+      if (view.scale > 1.01) return;
+      document.documentElement.style.setProperty('--app-height', `${view.height}px`);
+      window.scrollTo(0, 0);
+    };
+    fit();
+    view.addEventListener('resize', fit);
+    return () => view.removeEventListener('resize', fit);
+  }, []);
+}
 
 export function TalkScreen() {
   const conversation = useConversation();
-  const [editing, setEditing] = useState(false);
-  const { heard, history, draft } = conversation.state;
-  const started = heard !== '' || history.length > 0 || draft !== null || editing;
+  useVisibleHeight();
+  const { lines, pending, panel, speaking, draft } = conversation.state;
+  const started =
+    conversation.listening ||
+    lines.length > 0 ||
+    pending > 0 ||
+    panel !== 'closed' ||
+    speaking !== null ||
+    draft !== null;
 
-  return started ? (
-    <Talk conversation={conversation} editing={editing} onEditing={setEditing} />
-  ) : (
-    <Welcome conversation={conversation} onType={() => setEditing(true)} />
-  );
+  return started ? <Talk conversation={conversation} /> : <Welcome conversation={conversation} />;
 }
 
-const never = () => () => {};
-
-/** False until the page's code has loaded. A tap before then would be lost. */
-function useReady() {
-  return useSyncExternalStore(
-    never,
-    () => true,
-    () => false
-  );
-}
-
-/** Before anyone has said anything. */
-function Welcome({ conversation, onType }: { conversation: Conversation; onType: () => void }) {
-  const { state, listening } = conversation;
-  const { speaking, problem, pending } = state;
-  const ready = useReady();
-  const disabled = !ready || speaking !== null;
+/** The talk fills the screen. The user's side opens over the lower part, or beside it when wide. */
+function Talk({ conversation }: { conversation: Conversation }) {
+  const { state, listening, dispatch } = conversation;
+  const { speaking, panel, problem } = state;
+  // A line that only holds the user's place leaves their sheet open.
+  const reading = speaking !== null && (speaking.endsTurn || panel === 'closed');
+  const open = !reading && panel !== 'closed';
 
   return (
-    <main className="h-dvh overflow-y-auto bg-indigo bg-dusk">
-      <div className="mx-auto flex min-h-full max-w-xl flex-col p-4 wide:max-w-2xl wide:justify-center wide:py-10">
-        <p className="px-2 text-xl font-medium text-indigo">Ishaara</p>
-        <h1 aria-live="polite" className="mt-6 px-2 text-4xl leading-tight">
-          {speaking?.text ??
-            (!ready
-              ? 'One moment'
-              : pending > 0
-                ? 'Writing it down'
-                : listening
-                  ? 'Listening'
-                  : 'Ready to listen')}
-        </h1>
-
-        <div className="mt-10 flex items-center gap-2 wide:mt-14">
-          <Waveform side="left" className="h-21" />
-          <MicButton
-            listening={listening}
-            disabled={disabled}
-            onClick={conversation.toggleListening}
-          />
-          <Waveform side="right" className="h-21" />
-        </div>
-        <p className="mt-4 text-center text-lg font-medium">
-          {listening ? 'Tap to stop' : 'Tap to start a conversation'}
-        </p>
-
-        <div className="mt-auto flex flex-col gap-2 pt-6 wide:mt-14">
-          {problem && <Notice problem={problem} onRetry={conversation.retry} />}
-          <PhraseRow disabled={disabled} onPick={conversation.speakPhrase} />
-          <Tile disabled={disabled} onClick={onType}>
-            Type something to say
-          </Tile>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-type TalkProps = {
-  conversation: Conversation;
-  editing: boolean;
-  onEditing: (editing: boolean) => void;
-};
-
-/** One column on phones and tablets. On wide screens, what they say is beside the reply. */
-function Talk({ conversation, editing, onEditing }: TalkProps) {
-  const { state, joining, listening } = conversation;
-  const speaking = state.speaking !== null;
-  // On a phone, the keyboard needs the room while they type.
-  const whileEditing = editing ? 'hidden wide:block' : '';
-  // The spoken line is large, and answers can't be picked until it's over.
-  const whileBusy = editing || speaking ? 'hidden wide:block' : '';
-
-  return (
-    <main className="h-dvh overflow-y-auto bg-paper wide:grid wide:items-center">
-      <div className="mx-auto flex h-full max-w-xl flex-col gap-4 p-4 wide:grid wide:max-h-170 wide:w-full wide:max-w-6xl wide:grid-cols-2 wide:grid-rows-[minmax(0,1fr)_auto] wide:gap-x-8 wide:p-8">
-        <HeardCard state={state} listening={listening} />
-        <div className="flex shrink-0 flex-col gap-4 wide:row-span-2 wide:overflow-y-auto wide:p-1">
-          {state.problem && <Notice problem={state.problem} onRetry={conversation.retry} />}
-          <div className={whileBusy}>
-            <AnswerGrid state={state} onToggle={conversation.toggle} onMore={conversation.more} />
-          </div>
-          <SentenceCard
-            state={state}
-            joining={joining}
-            editing={editing}
-            onEditing={onEditing}
-            onEdit={conversation.edit}
-            onSpeak={conversation.speak}
-            onStop={conversation.stopSpeaking}
-          />
-          <div className={whileEditing}>
-            <PhraseRow disabled={speaking} onPick={conversation.speakPhrase} />
-          </div>
-        </div>
-        <ListenBar
+    <main className="flex h-(--app-height) flex-col overflow-hidden bg-talk-bg text-talk-latest wide:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col wide:mx-auto wide:max-w-3xl">
+        <StatusBar
           listening={listening}
-          speaking={speaking}
-          onClick={conversation.toggleListening}
+          speaking={speaking !== null}
+          onToggle={conversation.toggleListening}
         />
+        <TalkLines
+          state={state}
+          listening={listening}
+          calm={open}
+          onReply={(id) => dispatch({ type: 'reply', id })}
+        />
+        {problem && <Notice problem={problem} onRetry={() => dispatch({ type: 'retry' })} />}
       </div>
+      {reading ? (
+        <SpeakingBar text={speaking.text} onStop={conversation.stopSpeaking} />
+      ) : panel === 'reply' ? (
+        <ReplySheet conversation={conversation} />
+      ) : panel === 'guesses' ? (
+        <GuessSheet conversation={conversation} />
+      ) : panel === 'typing' || panel === 'editing' ? (
+        <TypeSheet key={panel} conversation={conversation} />
+      ) : hasAnswer(state) ? (
+        <WaitingBar
+          text={state.draft?.text ?? state.picks.map((pick) => pick.text).join(' ')}
+          onOpen={() => dispatch({ type: 'unfold' })}
+        />
+      ) : (
+        <Idle conversation={conversation} />
+      )}
     </main>
   );
 }
+
+function Idle({ conversation: { state, listening, dispatch, interrupt } }: TalkProps) {
+  return (
+    <div className="flex shrink-0 items-center justify-between pt-2 pb-[max(2.25rem,env(safe-area-inset-bottom))] pl-6 wide:self-end">
+      {!listening && state.lines.length > 0 ? (
+        <Button
+          kind="outline"
+          disabled={state.pending > 0}
+          onClick={() => dispatch({ type: 'forget' })}
+          className="min-h-15 rounded-full px-5 text-[19px]">
+          Clear this talk
+        </Button>
+      ) : (
+        <span />
+      )}
+      <button
+        type="button"
+        aria-label="Say something"
+        onClick={interrupt}
+        className="grid size-23 shrink-0 cursor-pointer touch-manipulation place-items-center rounded-l-full border-2 border-r-0 border-talk-older-3 bg-talk-raised active:opacity-75">
+        <HandIcon className="size-11" />
+      </button>
+    </div>
+  );
+}
+
+type TalkProps = { conversation: Conversation };

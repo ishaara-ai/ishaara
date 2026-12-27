@@ -1,37 +1,78 @@
 @import 'tailwindcss';
 
+/* Navy is the family's talk, paper is the user's reply, and orange is the phone's voice. */
 @theme {
-  --color-ink: #10131f;
-  --color-ink-soft: #4a5068;
-  --color-indigo: #26309b;
-  --color-recording: #d5303e;
-  --color-bar: #2b2f45;
-  --color-line: #d3d7ea;
-  --color-picked: #e3e7fb;
-  --color-paper: #f3f4fb;
-  --color-problem: #fbe6e7;
-  --background-image-dusk: linear-gradient(
-    180deg,
-    #ffffff 0%,
-    #fbfbfe 24%,
-    #b9bde3 52%,
-    #3b46a8 80%,
-    #26309b 100%
-  );
+  --color-talk-bg: #14213d;
+  --color-talk-raised: #24365f;
+  --color-talk-latest: #f4efe6;
+  --color-talk-older-1: #c9d3ea;
+  --color-talk-older-2: #aebbdc;
+  /* Nothing on navy is fainter than this. */
+  --color-talk-older-3: #98a7cd;
+
+  --color-reply-bg: #efe7da;
+  --color-reply-field: #fffaf2;
+  --color-reply-text: #14213d;
+  --color-reply-text-soft: #43507a;
+
+  /* Only for what makes the phone speak, or is speaking. Text on it is 24px or larger. */
+  --color-voice: #e2562b;
+  --color-on-voice: #14213d;
+
+  /* On navy, and always with words. */
+  --color-warning: #f7c04a;
+  --color-focus: #7fc4ff;
 }
 
 @theme inline {
-  --font-sans: var(--font-outfit);
-  /* For what people say, in Latin or Devanagari letters. */
-  --font-speech: var(--font-open-sans), var(--font-devanagari);
+  /* Poppins has both Latin and Devanagari letters. */
+  --font-sans: var(--font-poppins);
 }
 
 /* Room for two columns. A phone on its side is wide enough but too short. */
 @custom-variant wide (@media (min-width: 900px) and (min-height: 560px));
 
 @layer base {
+  :root {
+    --app-height: 100dvh;
+  }
+  body {
+    background: var(--color-talk-bg);
+  }
   :focus-visible {
-    outline: 3px solid var(--color-indigo);
-    outline-offset: 3px;
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(60px);
+    opacity: 0.4;
+  }
+}
+@keyframes voice {
+  50% {
+    transform: scaleY(0.45);
+  }
+}
+
+@layer components {
+  .sheet-in {
+    animation: sheet-in 0.24s ease-out;
+  }
+  .voice-moving path {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: voice 0.9s ease-in-out infinite;
+  }
+  .voice-moving path:nth-child(2n) {
+    animation-delay: 0.25s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sheet-in,
+    .voice-moving path {
+      animation: none;
+    }
   }
 }

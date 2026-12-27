@@ -2,10 +2,10 @@ import { useEffect, useReducer, useRef } from 'react';
 
 import { useListen } from '@/hooks/use-listen';
 import { useSpeaker } from '@/hooks/use-speaker';
-import { ApiError, compose, suggest, transcribe, VOICE, type Suggestion } from '@/lib/api';
+import { ApiError, compose, suggest, transcribe, VOICE, type Tone } from '@/lib/api';
 import { PHRASES, phraseUrl, type Phrase } from '@/lib/phrases';
 import { keep } from '@/lib/player';
-import { START, turnReducer, type Problem, type TurnAction } from '@/lib/turn';
+import { askingAbout, START, turnReducer, type Problem, type TurnAction } from '@/lib/turn';
 
 type SpeakAction = Extract<TurnAction, { type: 'speak' }>;
 
@@ -13,10 +13,22 @@ function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
 
+// The reply sheet has room for this many. The rest can still come up under "More options".
+const MAX_ANSWERS = 5;
+
+// Without new talk for this long, an old line is no longer worth interrupting.
+const QUIET_AFTER_MS = 60_000;
+
+const HOLD = PHRASES.find((phrase) => !phrase.answers)!;
+
 /** Runs the whole conversation: listen, suggest answers, build a sentence, speak it. */
 export function useConversation() {
   const [state, dispatch] = useReducer(turnReducer, START);
-  const { heard, question, history, shown, wanted, more, picks, draft } = state;
+  const { question, shown, wanted, more, picks, draft } = state;
+  const asking = askingAbout(state);
+  const answered = state.target?.text ?? question;
+  const context = state.target?.before ?? state.history;
+  const heardAt = useRef(0);
 
   // Phrases are sent at once but added in the order they were said.
   const queue = useRef(Promise.resolve());
@@ -37,6 +49,8 @@ export function useConversation() {
     queue.current = queue.current.then(async () => {
       try {
         dispatch({ type: 'heard', text: await text });
+        heardAt.current = Date.now();
+        dispatch({ type: 'offer' });
       } catch (error) {
         // Background noise often has no words in it, which isn't worth an error.
         const noise = error instanceof ApiError && error.code === 'no_speech';
@@ -47,11 +61,12 @@ export function useConversation() {
   }
 
   useEffect(() => {
-    if (!wanted || !heard) return;
+    if (!wanted || !asking) return;
     const controller = new AbortController();
-    suggest(heard, history, more ? shown : [], controller.signal).then(
-      (suggestions) => {
-        if (!controller.signal.aborted) dispatch({ type: 'suggested', heard, suggestions });
+    suggest(asking, context, more ? shown : [], controller.signal).then(
+      (found) => {
+        const suggestions = found.slice(0, MAX_ANSWERS);
+        if (!controller.signal.aborted) dispatch({ type: 'suggested', heard: asking, suggestions });
       },
       (error) => {
         if (controller.signal.aborted) return;
@@ -59,21 +74,21 @@ export function useConversation() {
       }
     );
     return () => controller.abort();
-  }, [wanted, heard, history, more, shown]);
+  }, [wanted, asking, context, more, shown]);
 
   const joining = picks.length > 1 && draft === null;
   useEffect(() => {
     if (!joining) return;
     const controller = new AbortController();
     const lines = picks.map((pick) => pick.text);
-    compose(question, history, lines, controller.signal)
+    compose(answered, context, lines, controller.signal)
       // Said one after another, the picks still mean what the user chose.
       .catch(() => lines.join(' '))
       .then((text) => {
         if (!controller.signal.aborted) dispatch({ type: 'composed', text });
       });
     return () => controller.abort();
-  }, [joining, picks, question, history]);
+  }, [joining, picks, answered, context]);
 
   async function openMic(open: () => Promise<Problem | null>) {
     const problem = await open();
@@ -98,6 +113,8 @@ export function useConversation() {
       // Whatever stopped it has already tidied up.
       if (!(await play())) return;
       dispatch({ type: 'spoken' });
+      // Something they asked while it was playing.
+      dispatch({ type: 'offer' });
     } catch (error) {
       dispatch({ type: 'silenced', problem: { message: messageOf(error) } });
     }
@@ -107,6 +124,18 @@ export function useConversation() {
   function speak() {
     if (!draft) return;
     say({ type: 'speak', text: draft.text, from: 'draft' }, () => speaker.speakDraft(draft));
+  }
+
+  /** Speaks a line straight away. A `hold` line only keeps the user's place in the talk. */
+  function speakNow(text: string, tone: Tone, from: 'draft' | 'hold') {
+    say({ type: 'speak', text, from }, () => speaker.speakDraft({ text, tone }));
+  }
+
+  /** Asks for a moment and offers things to say. In a quiet room, it goes straight to typing. */
+  function interrupt() {
+    const talking = state.heard !== '' && Date.now() - heardAt.current < QUIET_AFTER_MS;
+    dispatch({ type: 'show', panel: talking ? 'guesses' : 'typing' });
+    if (talking) speakPhrase(HOLD);
   }
 
   function speakPhrase(phrase: Phrase) {
@@ -127,10 +156,9 @@ export function useConversation() {
     joining,
     listening: listen.listening,
     toggleListening,
-    toggle: (suggestion: Suggestion) => dispatch({ type: 'toggle', suggestion }),
-    more: () => dispatch({ type: 'more' }),
-    retry: () => dispatch({ type: 'retry' }),
-    edit: (text: string) => dispatch({ type: 'edited', text }),
+    dispatch,
+    interrupt,
+    speakNow,
     speak,
     speakPhrase,
     stopSpeaking,
