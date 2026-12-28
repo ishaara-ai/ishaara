@@ -110,8 +110,8 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 **Tests**
 
 ```sh
-cd server && uv run pytest     # 82 tests
-cd web && npm test             # 64 tests
+cd server && uv run pytest     # 98 tests
+cd web && npm test             # 65 tests
 ```
 
 The tests use a fake Sarvam. To measure the real answers, voices and speed, run the [evals](server/evals/README.md).
@@ -122,7 +122,7 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 | --- | --- | --- |
 | `POST /transcribe` | One WAV phrase | What was said |
 | `WS /listen` | Audio while someone talks | The words so far |
-| `POST /suggest` | What was said, the last few lines, the voice | 4 to 6 answers, each with a label, sentence and tone |
+| `POST /suggest` | What was said, the talk before it, the voice | 4 to 6 answers, each with a label, sentence and tone |
 | `POST /compose` | 2 to 6 picked sentences | One joined reply |
 | `POST /speak` | A line, a mood or `auto`, what it answers, the voice and the model | MP3 audio, with the mood in a header |
 | `GET /health` | Nothing | `ok`, without calling Sarvam |

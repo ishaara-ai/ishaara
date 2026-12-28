@@ -374,11 +374,26 @@ test('a spoken reply goes before what was said after the tap, and that can open 
     ['Bua ka phone aaya tha.', 'Tumhe chalna hai na?', yes.text, 'Kitne baje?']
   );
   assert.equal(new Set(state.lines.map((line) => line.id)).size, 4);
+  // What was said after the tap still needs an answer, so it's not history yet.
   assert.deepEqual(state.history, [
+    { who: 'family', text: 'Bua ka phone aaya tha.' },
     { who: 'family', text: 'Tumhe chalna hai na?' },
     { who: 'user', text: yes.text },
   ]);
   assert.equal(state.target?.text, 'Kitne baje?');
+});
+
+test('the whole talk goes with a question, up to what the server takes', () => {
+  const reply: TurnAction[] = [{ type: 'speak', text: 'Haan', from: 'answer' }, { type: 'spoken' }];
+  const turns = (count: number) =>
+    Array.from({ length: count }, (_, n) => [...phrase(`Line ${n}`), ...phrase(`${n}?`), ...reply]);
+  const short = run(turns(8).flat());
+  assert.equal(short.history.length, 24);
+  assert.deepEqual(short.history[0], { who: 'family', text: 'Line 0' });
+  const long = run([...turns(30).flat(), ...phrase('Aaoge?'), { type: 'offer' }]);
+  assert.equal(long.history.length, 60);
+  assert.equal(long.target?.before.length, 59);
+  assert.deepEqual(long.target?.before.at(-1), { who: 'user', text: 'Haan' });
 });
 
 test('guesses do not change while they are on screen', () => {

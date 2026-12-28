@@ -74,7 +74,7 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 | --- | --- | --- |
 | `heard` | string | Everything family has said since the user's last reply |
 | `voice` | `male` or `female` | Sets the grammar of the answers |
-| `history` | list | The last 6 lines at most: `{ "who": "family" or "user", "text": "..." }` |
+| `history` | list | The talk before `heard`, 60 lines at most: `{ "who": "family" or "user", "text": "..." }`. The web app sends all it has on screen, the Android app the last 6 |
 | `avoid` | list of answers | Already shown, for More. Labels alone also work. More returns 3 to 5 new answers |
 
 ```json
@@ -87,7 +87,7 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 
 `label` is 1 or 2 words. `tone` is a first guess: `warm`, `joking`, `tired`, `annoyed` or `neutral`. The server asks Sarvam a second time if the JSON is broken or there are too few different answers.
 
-**`POST /compose`** (JSON) takes `heard`, `voice`, `history` and `picks` (2 to 6 sentences), and returns `{ "text": "..." }`. Statements are joined by Sarvam. Questions are added word for word.
+**`POST /compose`** (JSON) takes `heard`, `voice`, `history` and `picks` (2 to 6 sentences), and returns `{ "text": "..." }`. Only the last 6 lines of `history` are used. Statements are joined by Sarvam. Questions are added word for word.
 
 **`POST /speak`** (JSON)
 

@@ -265,7 +265,8 @@ def test_suggest(sarvam):
     assert len(sarvam.calls) == 1
     messages = sarvam.calls[0]["messages"]
     assert "karungi" in messages[0]["content"]
-    assert messages[-1]["content"] == "User: Main theek hoon.\nFamily: चाय पियोगे?"
+    question = f"User: Main theek hoon.\n\n{replies.EARLIER}\nFamily: चाय पियोगे?"
+    assert messages[-1]["content"] == question
 
 
 @pytest.mark.parametrize("first", ["{broken", "{}", "[]", '{"suggestions": [{"label": "Haan"}]}'])
@@ -324,6 +325,27 @@ def test_more_never_claims_a_medicine_nobody_mentioned(sarvam, heard, text, kept
     sarvam.chat_answers = [json.dumps({"suggestions": [item, *others]})]
     found = labels(suggest(heard=heard, avoid=shown("Theek hai")))
     assert ("Le li" in found) is kept
+
+
+def test_an_old_mention_does_not_let_a_medicine_claim_through(sarvam):
+    chat = [{"who": "family", "text": "ठीक है।"}] * replies.RECENT_LINES
+    history = [{"who": "family", "text": "दवाई ली?"}, *chat]
+    item = {"label": "Le li", "text": "Maine dawai le li hai.", "tone": "neutral"}
+    others = shown("Kam hai", "Zyada hai", "Pata nahi")
+    sarvam.chat_answers = [json.dumps({"suggestions": [item, *others]})] * 2
+    assert "Le li" not in labels(suggest(history=history, avoid=shown("Theek hai")))
+    assert "Le li" in labels(suggest(history=history[:-1], avoid=shown("Theek hai")))
+
+
+def test_suggest_sees_the_whole_talk_and_compose_only_the_end(sarvam):
+    history = [{"who": "family", "text": f"line {n}."} for n in range(replies.MAX_HISTORY)]
+    sarvam.chat_answers = [answers("Haan", "Nahi", "Baad mein", "Coffee?"), "Haan. Thodi der mein."]
+    suggest(history=history)
+    compose(history=history)
+    asked, joined = (call["messages"][-1]["content"] for call in sarvam.calls)
+    assert "line 0." in asked and "line 59." in asked
+    assert "line 53." not in joined and "line 54." in joined
+    assert suggest(history=[*history, history[0]]).status_code == 422
 
 
 def test_the_first_answers_are_asked_for_as_before(sarvam):

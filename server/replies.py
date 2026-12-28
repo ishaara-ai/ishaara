@@ -13,6 +13,10 @@ from speech import Voice
 # A first guess at the mood. `moods.py` decides once the sentence is final.
 Tone = Literal["neutral", "warm", "joking", "tired", "annoyed"]
 TONES = list(get_args(Tone))
+# About 2,000 tokens in a usual talk, out of the 32,000 the model takes.
+MAX_HISTORY = 60
+# What counts as still being talked about.
+RECENT_LINES = 6
 MIN_SUGGESTIONS = 4
 MAX_SUGGESTIONS = 6
 # More asks for fewer. Most questions have only so many answers, and padding brings made-up facts.
@@ -49,6 +53,11 @@ COMPOSE = """
 The user picked several short answers. Join them into one natural reply of at most 2 short sentences.
 Keep every word of every pick, in the same order. Between picks you may add "par" or "aur". Add no other word, not even "toh", "main" or "mujhe".
 Answer with the reply only."""
+
+# Comes between the talk so far and the line to answer. Without it, some answers go back to old topics.
+EARLIER = """The lines above were said earlier, oldest first. Answer only the line below.
+If an earlier line says what it is about, use that: offer each choice family gave, and what the user said they like, want or feel.
+Do not bring up any other earlier topic."""
 
 # Repeats what family said, or the model sometimes answers one of the examples instead.
 MORE = """Family: {heard}
@@ -152,9 +161,12 @@ def _system(task: str, voice: Voice) -> dict[str, str]:
     return _message("system", BASE.format(person=person, forms=forms) + task)
 
 
-def _conversation(heard: str, history: list[Line]) -> str:
-    said = [f"{line.who.title()}: {line.text}" for line in history]
-    return "\n".join([*said, f"Family: {heard}"])
+def _conversation(lines: list[Line]) -> str:
+    return "\n".join(f"{line.who.title()}: {line.text}" for line in lines)
+
+
+def _recent(heard: str, history: list[Line]) -> str:
+    return _conversation([*history[-RECENT_LINES:], Line(who="family", text=heard)])
 
 
 def suggest_messages(
@@ -165,7 +177,8 @@ def suggest_messages(
         items = [{"label": label, "text": text, "tone": tone} for label, text, tone in answers]
         messages.append(_message("user", f"Family: {question}"))
         messages.append(_message("assistant", json.dumps({"suggestions": items})))
-    messages.append(_message("user", _conversation(heard, history)))
+    said = [_conversation(history), "", EARLIER] if history else []
+    messages.append(_message("user", "\n".join([*said, f"Family: {heard}"])))
     if shown:
         # Given as the model's own last reply. When they were only listed, it repeated them all.
         items = [answer.model_dump() for answer in shown]
@@ -178,7 +191,8 @@ def compose_messages(
     heard: str, history: list[Line], voice: Voice, picks: list[str]
 ) -> list[dict[str, str]]:
     picked = "\n".join(f"- {pick}" for pick in picks)
-    request = f"{_conversation(heard, history)}\nPicked:\n{picked}"
+    # Joining changes no words, so the whole talk would only slow it down.
+    request = f"{_recent(heard, history)}\nPicked:\n{picked}"
     return [_system(COMPOSE, voice), _message("user", request)]
 
 
@@ -211,7 +225,7 @@ def as_picked(picks: list[str]) -> str:
 
 
 def claims_medicine(text: str, said: str) -> bool:
-    """Whether an answer states something about medicine when nobody brought it up."""
+    """Whether an answer states something about medicine that isn't in what was `said`."""
     return bool(MEDICINE.search(text)) and not text.endswith("?") and not MEDICINE.search(said)
 
 
@@ -232,7 +246,8 @@ async def suggest(
     answer_format = suggestions_format(fewest, most)
     found: list[dict[str, str]] = []
     seen = {key(text) for answer in shown for text in (answer.label, answer.text)}
-    said = _conversation(heard, history)
+    # A medicine from much earlier in the talk doesn't make a new claim about one safe.
+    recent = _recent(heard, history)
     # The second try covers broken JSON and repeated answers.
     for _ in range(2):
         content = await chat(
@@ -240,7 +255,7 @@ async def suggest(
         )
         for item in parse_suggestions(content):
             # Running out of ideas, it sometimes says the user took a medicine.
-            if shown and claims_medicine(item["text"], said):
+            if shown and claims_medicine(item["text"], recent):
                 continue
             keys = {key(item["label"]), key(item["text"])}
             if not keys & seen:

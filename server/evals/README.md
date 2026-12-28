@@ -18,6 +18,7 @@ Each run saves `misses.txt`, `results.json` and any clips in `evals/results/`. R
 | `judge` | Does the judge agree with marks made by hand? If not, ignore its scores |
 | `suggest` | Do the answers fit, cover what the user may want to say, and invent nothing? |
 | `more` | Does More give new answers that fit and invent nothing? |
+| `talk` | Late in a long talk, is sending all of it better than the last 6 lines? |
 | `compose` | Does joining picks keep every meaning? |
 | `devanagari` | Does the rewrite for the voice keep every word? |
 | `mood` | Is the mood worked out for a line the right one? |

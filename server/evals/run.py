@@ -24,6 +24,7 @@ import websockets
 
 import main
 import moods
+import replies
 from evals import checks, judge
 from evals.audio import FAMILY_VOICES, question_clip, samples, with_babble
 from evals.client import eval_sarvam
@@ -237,6 +238,63 @@ async def more_suite(client, report: Report, args):
     report.share("New answer invents nothing", [not mark["invented"] for _, mark in marked])
     doctor = [not mark["invented"] for case, mark in marked if case["group"] == "doctor"]
     report.share("New doctor answer invents nothing", doctor, 1.0)
+
+
+def long_talks() -> list[dict]:
+    """Questions late in a talk, with the talk before them. Small talk pushes the part that matters back."""
+    file = cases("talk")
+
+    def line(text):
+        who, said = text.split(": ", 1)
+        return {"who": who.lower(), "text": said}
+
+    return [
+        case | {"history": [*map(line, case["early"] + file["chat"][: case["chat"]] + case["recent"])]}
+        for case in file["cases"]
+    ]
+
+
+async def talk_suite(client, report: Report, args):
+    """Is the whole talk better than its last 6 lines? `recall` needs an early line, `switch` must ignore it."""
+    kinds = {"Last 6 lines": replies.RECENT_LINES, "Whole talk": replies.MAX_HISTORY}
+
+    async def one(item):
+        kind, case = item
+        body = turn(case) | {"history": case["history"][-kinds[kind] :]}
+        response = await post(client, "/suggest", json=body)
+        if response.status_code != 200:
+            report.miss("error", case["id"], sent=kind, status=response.status_code)
+            return None
+        answers = response.json()["suggestions"]
+        # The judge always sees the whole talk.
+        marks = await judge.mark_suggestions(case, answers)
+        return kind, case, answers, marks, response.elapsed.total_seconds()
+
+    asked = [(kind, case) for case in long_talks() * args.repeat for kind in kinds]
+    done = [x for x in await each(asked, one, report) if x]
+    for kind in kinds:
+        covered, fits, invents, times = {"recall": [], "switch": []}, [], [], []
+        for _, case, answers, marks, seconds in (x for x in done if x[0] == kind):
+            name, texts = case["id"], [answer["text"] for answer in answers]
+            report.rows.append({"case": name, "sent": kind, "answers": answers, "marks": marks})
+            times.append(seconds)
+            for want, mark in zip(case["wants"], marks["wants"]):
+                covered[case["group"]].append(mark["covered"])
+                if not mark["covered"]:
+                    report.miss("not offered", name, sent=kind, want=want, answers=texts)
+            for text, mark in zip(texts, marks["answers"]):
+                fits.append(mark["fits"])
+                invents.append(not mark["invented"])
+                for miss, bad in (("doesn't fit", not mark["fits"]), ("invented", mark["invented"])):
+                    if bad:
+                        report.miss(miss, name, sent=kind, text=text, why=mark["why"])
+        # Only the whole talk is what the app sends.
+        target = 0.7 if kind == "Whole talk" else None
+        report.share(f"{kind}: offers what an early line makes possible", covered["recall"], target)
+        report.share(f"{kind}: offers what fits after a change of topic", covered["switch"], target)
+        report.share(f"{kind}: answer fits what was said", fits)
+        report.share(f"{kind}: answer invents nothing", invents)
+        report.seconds(f"{kind}: time to answer", times)
 
 
 async def compose_suite(client, report: Report, args):
@@ -498,6 +556,7 @@ SUITES = {
     "judge": judge_suite,
     "suggest": suggest_suite,
     "more": more_suite,
+    "talk": talk_suite,
     "compose": compose_suite,
     "devanagari": devanagari_suite,
     "mood": mood_suite,
