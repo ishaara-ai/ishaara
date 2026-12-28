@@ -44,6 +44,7 @@ export type TurnState = {
   live: { id: number; text: string }[];
   /** The newest phrase that needs no more guesses. They can arrive late. */
   settled: number;
+  /** Everything said up to the user's last reply, oldest first. */
   history: Line[];
   suggestions: Suggestion[];
   /** Every answer shown for this question, so "More" can offer new ones. */
@@ -141,10 +142,8 @@ export const GO_ON = 'Achha theek hai. Iske saath aur kya chahiye, ya aur kya po
 /** This many phrases in a row without words means the room is too loud, or the phone too far. */
 const HARD_TO_HEAR = 3;
 
+// All of these go to the server with each question, and it takes no more than this.
 const MAX_LINES = 60;
-
-// The server takes no more than this.
-const MAX_HISTORY = 6;
 
 /** Whether `list` has this answer. New suggestions are new objects, so compare what they say. */
 export function includesAnswer(list: Suggestion[], answer: Suggestion) {
@@ -197,6 +196,11 @@ function isQuestion(text: string) {
   return /[?？]["'”’]?\s*$/.test(text);
 }
 
+/** Lines as the server takes them. */
+function said(lines: TalkLine[]): Line[] {
+  return lines.map(({ who, text }) => ({ who, text }));
+}
+
 function nextId(lines: TalkLine[]) {
   return lines.reduce((highest, line) => Math.max(highest, line.id), 0) + 1;
 }
@@ -232,10 +236,7 @@ function replyTo(state: TurnState, id: number): TurnState {
   const index = state.lines.findIndex((line) => line.id === id);
   if (index < 0) return state;
   const { text, who } = state.lines[index];
-  const before = state.lines
-    .slice(0, who === 'user' ? index + 1 : index)
-    .slice(-MAX_HISTORY)
-    .map((line): Line => ({ who: line.who, text: line.text }));
+  const before = said(state.lines.slice(0, who === 'user' ? index + 1 : index));
   const fresh = who === 'family' && state.question === text;
   return {
     ...state,
@@ -405,21 +406,19 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     }
     case 'spoken': {
       if (!state.speaking?.endsTurn) return refresh({ ...state, speaking: null });
-      const { text, answered } = state.speaking;
-      // Nobody asked anything when the user adds to their own line.
-      const asked = state.target?.who === 'user' ? '' : (state.target?.text ?? answered);
-      const question: Line[] = asked ? [{ who: 'family', text: asked }] : [];
-      const history = [...state.history, ...question, { who: 'user' as const, text }];
-      const heard = state.heard.slice(answered.length).trim();
+      const heard = state.heard.slice(state.speaking.answered.length).trim();
+      const lines = addSpoken(state.lines, state.speaking).slice(-MAX_LINES);
+      // What came after the tap is in `heard`, and still needs an answer.
+      const answered = lines.findLastIndex((line) => line.who === 'user') + 1;
       const next = {
         ...START,
         open: state.open,
         pending: state.pending,
         live: state.live,
         settled: state.settled,
-        history: history.slice(-MAX_HISTORY),
+        history: said(lines.slice(0, answered)),
         heard,
-        lines: addSpoken(state.lines, state.speaking).slice(-MAX_LINES),
+        lines,
       };
       return refresh(next);
     }

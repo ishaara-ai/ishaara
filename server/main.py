@@ -41,7 +41,8 @@ async def app_error(_, error: AppError) -> JSONResponse:
 class Turn(BaseModel):
     heard: str = Field(min_length=1, max_length=2000)
     voice: speech.Voice
-    history: list[replies.Line] = Field(default=[], max_length=6)
+    # The talk before `heard`. The web app sends all it has on screen, the Android app the last 6.
+    history: list[replies.Line] = Field(default=[], max_length=replies.MAX_HISTORY)
 
 
 class SuggestRequest(Turn):
