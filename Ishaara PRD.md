@@ -105,7 +105,7 @@ Type instead calls `/speak` directly.
 
 The app can’t be sure who is talking to the user. Replies should avoid gendered words for the other person, like “poochogi” or “poochoge”, unless the conversation makes it clear.
 
-v4 Pro has no tag for warm, joking, tired or annoyed, so each mood maps to the closest tags:
+v4 Pro has no tag for most moods, so each mood maps to the closest tags:
 
 | Mood | Tags | Example |
 | --- | --- | --- |
@@ -113,6 +113,8 @@ v4 Pro has no tag for warm, joking, tired or annoyed, so each mood maps to the c
 | Joking | `<happy>` and `[LAUGH]` | `<happy>तुमने बनाया? [LAUGH] फिर तो नहीं!` |
 | Tired | `<sad>` and `[SIGH]` | `<sad>[SIGH] बाद में खा लूँगा...` |
 | Annoyed | `<angry>` | `<angry>कितनी बार पूछोगी!` |
+| Sad | `<sad>` | `<sad>उसकी बहुत याद आती है।` |
+| Urgent | `<shout>` | `<shout>जल्दी आओ!` |
 
 Rules for v4 Pro:
 

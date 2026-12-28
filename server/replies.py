@@ -8,9 +8,11 @@ from pydantic import BaseModel, Field
 from sarvamai import AsyncSarvamAI
 
 from sarvam import AppError, chat
-from speech import Mood, Voice
+from speech import Voice
 
-TONES = ["neutral", *get_args(Mood)]
+# A first guess at the mood. `moods.py` decides once the sentence is final.
+Tone = Literal["neutral", "warm", "joking", "tired", "annoyed"]
+TONES = list(get_args(Tone))
 MIN_SUGGESTIONS = 4
 MAX_SUGGESTIONS = 6
 # More asks for fewer. Most questions have only so many answers, and padding brings made-up facts.
@@ -135,7 +137,7 @@ class Line(BaseModel):
 class Suggestion(BaseModel):
     label: str = Field(max_length=500)
     text: str = Field(max_length=500)
-    tone: Literal["neutral"] | Mood
+    tone: Tone
 
 
 def _message(role: str, content: str) -> dict[str, str]:

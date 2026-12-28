@@ -12,8 +12,8 @@ import {
   lastOwnLine,
   needsAnswers,
   START,
-  toneOf,
   turnReducer,
+  type Draft,
   type TurnAction,
   type TurnState,
 } from './turn.ts';
@@ -45,12 +45,13 @@ test('each phrase adds to the captions and asks for suggestions', () => {
 
 test('one pick is ready at once, and two wait to be joined', () => {
   const one = run([toggle(yes)], asked);
-  assert.deepEqual(one.draft, { text: yes.text, tone: 'warm' });
+  const warm: Draft = { text: yes.text, mood: null, tone: 'warm', heard: 'Aaoge?' };
+  assert.deepEqual(one.draft, warm);
   const two = run([toggle(late)], one);
   assert.equal(two.draft, null);
   const joined = run([{ type: 'composed', text: 'Aaunga, par late.' }], two);
-  assert.deepEqual(joined.draft, { text: 'Aaunga, par late.', tone: 'warm' });
-  assert.deepEqual(run([toggle(late)], joined).draft, { text: yes.text, tone: 'warm' });
+  assert.deepEqual(joined.draft, { ...warm, text: 'Aaunga, par late.' });
+  assert.deepEqual(run([toggle(late)], joined).draft, warm);
 });
 
 test('joined answers keep their only mood, and none when moods differ', () => {
@@ -64,13 +65,14 @@ test('joined answers keep their only mood, and none when moods differ', () => {
 test('a chosen mood wins over the answers, and lasts for one sentence', () => {
   const tired: TurnAction = { type: 'mood', mood: 'tired' };
   const picked = run([toggle(yes), tired], asked);
-  assert.deepEqual(picked.draft, { text: yes.text, tone: 'tired' });
+  assert.equal(picked.draft?.mood, 'tired');
   const joined = run([toggle(late), { type: 'composed', text: 'Joined.' }], picked);
-  assert.equal(joined.draft?.tone, 'tired');
-  assert.equal(run([{ type: 'edited', text: 'Mera jawab' }], joined).draft?.tone, 'tired');
+  assert.equal(joined.draft?.mood, 'tired');
+  assert.equal(run([{ type: 'edited', text: 'Mera jawab' }], joined).draft?.mood, 'tired');
   const cleared = run([{ type: 'clear' }], picked);
-  assert.equal(toneOf(cleared), 'neutral');
-  assert.equal(run([{ type: 'unclear' }], cleared).draft?.tone, 'tired');
+  assert.equal(cleared.mood, null);
+  assert.equal(run([{ type: 'unclear' }], cleared).draft?.mood, 'tired');
+  assert.equal(run([{ type: 'mood', mood: null }], picked).draft?.mood, null);
   const said = run([{ type: 'speak', text: yes.text, from: 'draft' }, { type: 'spoken' }], picked);
   assert.equal(said.mood, null);
 });
@@ -78,12 +80,25 @@ test('a chosen mood wins over the answers, and lasts for one sentence', () => {
 test('a mood can be chosen first, and folding an empty sheet forgets it', () => {
   const first = run([{ type: 'mood', mood: 'joking' }], asked);
   assert.equal(first.draft, null);
-  assert.equal(run([{ type: 'edited', text: 'Arre' }], first).draft?.tone, 'joking');
+  assert.equal(run([{ type: 'edited', text: 'Arre' }], first).draft?.mood, 'joking');
   assert.equal(run([{ type: 'fold' }], first).mood, null);
 });
 
+test('the mood is worked out from the line being answered', () => {
+  const typed: TurnAction = { type: 'edited', text: 'Theek hai.' };
+  const id = asked.lines[0].id;
+  assert.equal(run([{ type: 'reply', id }, typed], asked).draft?.heard, 'Aaoge?');
+  // A new topic, or more on the user's own line, answers nobody.
+  assert.equal(run([{ type: 'begin', panel: 'reply' }, typed], asked).draft?.heard, '');
+  const speak: TurnAction = { type: 'speak', text: yes.text, from: 'draft' };
+  const said = run([toggle(yes), speak, { type: 'spoken' }], asked);
+  const own = said.lines.at(-1)!;
+  assert.equal(own.who, 'user');
+  assert.equal(run([{ type: 'reply', id: own.id }, typed], said).draft?.heard, '');
+});
+
 test('choosing the mood it already has keeps the fetched clip', () => {
-  const picked = run([toggle(yes)], asked);
+  const picked = run([toggle(yes), { type: 'mood', mood: 'warm' }], asked);
   assert.equal(run([{ type: 'mood', mood: 'warm' }], picked).draft, picked.draft);
 });
 

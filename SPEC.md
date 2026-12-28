@@ -47,6 +47,7 @@ app/       Expo app
 server/    FastAPI backend and its tests
   main.py      The app and its routes
   listen.py    Live words
+  moods.py     Working out how a line should sound
   replies.py   Suggesting answers and joining picks
   speech.py    Turning a line into the user's voice
   sarvam.py    The Sarvam client, errors and logs
@@ -84,7 +85,7 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 }
 ```
 
-`label` is 1 or 2 words. `tone` is one of the 4 moods, or `neutral`. The server asks Sarvam a second time if the JSON is broken or there are too few different answers.
+`label` is 1 or 2 words. `tone` is a first guess: `warm`, `joking`, `tired`, `annoyed` or `neutral`. The server asks Sarvam a second time if the JSON is broken or there are too few different answers.
 
 **`POST /compose`** (JSON) takes `heard`, `voice`, `history` and `picks` (2 to 6 sentences), and returns `{ "text": "..." }`. Statements are joined by Sarvam. Questions are added word for word.
 
@@ -93,11 +94,13 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 | Field | Type | Notes |
 | --- | --- | --- |
 | `text` | string | 500 characters at most. If it has no Devanagari, the server converts it first |
-| `mood` | one of the 4 moods, or `null` | `null` for a neutral line |
+| `mood` | one of the 6 moods, `auto` or `null` | `null` for a neutral line. `auto` works it out, at the same time as the Devanagari rewrite |
+| `heard` | string, optional | What the line answers. Only `auto` uses it |
+| `guess` | one of the 6 moods, or `null` | The answer's own tone. Used on Flash, and when `auto` fails or takes over 0.6 seconds |
 | `voice` | `male` or `female` | The server maps this to a Sarvam voice ID |
 | `model` | `pro` or `flash` | The server adds mood tags for Pro and removes all tags for Flash. A tired line is slower on Flash |
 
-It returns MP3 bytes. Pro and Flash both support MP3.
+It returns MP3 bytes, and the mood that was used in `X-Mood`. Pro and Flash both support MP3.
 
 **`GET /health`** returns 200 and doesn't call Sarvam. It sets up the Sarvam client, so the first phrase doesn't wait for that.
 
@@ -130,8 +133,8 @@ listening → (pause) → captions and answers → pick → Speak → speaking �
 - The phone finds the pauses itself: 0.8 seconds of quiet ends a phrase. The phrase is sent to `/transcribe`, and the mic stays on. The web app sends it after 0.3 seconds, and drops the result if they go on talking.
 - Each phrase is added to the captions, and the answers refresh. They hold still once the user has picked one.
 - One pick is ready at once. Several are joined by `/compose`. **Change it** or **Type** replaces them with the user's own words.
-- As soon as there is a sentence, the app fetches its Pro clip without playing it. If it isn't ready at the tap, it also asks for Flash and plays whichever arrives first. On the web, a line with a mood gives Pro 1 second before Flash may play, since Flash can't show moods.
-- On the web, a row under the answers shows the sentence's mood and lets the user change it. Their choice wins over the answers' own tones and lasts for one sentence. Joined answers keep a mood if only one is among them.
+- As soon as there is a sentence, the app fetches its Pro clip without playing it. If it isn't ready at the tap, it also asks for Flash and plays whichever arrives first. On the web, Pro gets 1 second before Flash may play, since Flash can't show moods.
+- On the web, the mood of every sentence is worked out by itself, also for typed and joined ones. A small button under the answers shows it, and a tap on it lets the user choose another. Their choice lasts for one sentence.
 - The mic is off while the phone speaks, then comes back on by itself if it was on before.
 - **Haan**, **Nahi** and **Ek minute** are saved in the app and speak as soon as they're tapped.
 - In the web app, stopping only pauses the talk. **New talk** clears the lines, the history and any unfinished reply, then listens. It can be undone for 6 seconds, or until someone speaks.

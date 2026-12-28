@@ -203,6 +203,8 @@ export function useConversation() {
   return {
     state,
     joining,
+    /** How the sentence will sound, once that's worked out. */
+    detected: speaker.mood,
     quiet,
     mic: listen.mic,
     turnOnMic,

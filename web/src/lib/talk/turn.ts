@@ -1,6 +1,6 @@
-import type { Line, Suggestion, Tone } from '@/lib/server/api';
+import type { Line, Spoken, Suggestion, Tone } from '@/lib/server/api';
 
-export type Draft = { text: string; tone: Tone };
+export type Draft = Spoken;
 /** What went wrong. The screen has the words for it, in the user's language. */
 export type Problem = 'offline' | 'failed' | 'missed' | 'nothingNew';
 
@@ -59,7 +59,7 @@ export type TurnState = {
   draft: Draft | null;
   /** True once the user has typed in the sentence. From then on nothing rewrites it. */
   edited: boolean;
-  /** How the user wants it said. Null until they choose, so the answers' own tone is used. */
+  /** How the user wants it said. Null unless they choose, and then it's worked out from the words. */
   mood: Tone | null;
   /** The answer that Clear removed, while it can still be brought back. */
   cleared: Answer | null;
@@ -88,7 +88,7 @@ export type TurnAction =
   | { type: 'toggle'; suggestion: Suggestion }
   | { type: 'composed'; text: string }
   | { type: 'edited'; text: string }
-  | { type: 'mood'; mood: Tone }
+  | { type: 'mood'; mood: Tone | null }
   | { type: 'clear' }
   | { type: 'unclear' }
   | { type: 'offer' }
@@ -270,13 +270,11 @@ function sharedTone(picks: Suggestion[]): Tone {
   return moods.size === 1 ? [...moods][0] : 'neutral';
 }
 
-/** How the sentence will sound. What the user chose always wins. */
-export function toneOf({ mood, draft, picks }: Answer): Tone {
-  return mood ?? draft?.tone ?? sharedTone(picks);
-}
-
-function draftFor(picks: Suggestion[], mood: Tone | null): Draft | null {
-  return picks.length === 1 ? { text: picks[0].text, tone: mood ?? picks[0].tone } : null;
+function draftOf(state: TurnState, text: string, tone: Tone): Draft {
+  const { target, question, mood } = state;
+  // Nobody asked anything when the user adds to their own line.
+  const heard = target ? (target.who === 'user' ? '' : target.text) : question;
+  return { text, mood, tone, heard };
 }
 
 export function turnReducer(state: TurnState, action: TurnAction): TurnState {
@@ -338,7 +336,8 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       const picks = includesAnswer(state.picks, suggestion)
         ? state.picks.filter((pick) => pick.text !== suggestion.text)
         : [...state.picks, suggestion];
-      return refresh({ ...state, picks, draft: draftFor(picks, state.mood), cleared: null });
+      const draft = picks.length === 1 ? draftOf(state, picks[0].text, picks[0].tone) : null;
+      return refresh({ ...state, picks, draft, cleared: null });
     }
     case 'clear': {
       const { picks, draft, edited, mood } = state;
@@ -380,22 +379,22 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'forget':
       return { ...state, previous: null };
     case 'composed':
-      return { ...state, draft: { text: action.text, tone: state.mood ?? sharedTone(state.picks) } };
+      return { ...state, draft: draftOf(state, action.text, sharedTone(state.picks)) };
     case 'edited': {
       const { text } = action;
       if (!text.trim()) {
         return refresh({ ...state, ...NO_ANSWER, mood: state.mood, cleared: null });
       }
       // The user's own words replace the picks they came from. Spaces stay, as they're still typing.
-      const tone = toneOf(state);
-      return { ...refresh({ ...state, picks: [], draft: { text, tone } }), edited: true, cleared: null };
+      const draft = draftOf(state, text, 'neutral');
+      return { ...refresh({ ...state, picks: [], draft }), edited: true, cleared: null };
     }
     case 'mood': {
       const { mood } = action;
       const { draft } = state;
       // The same draft keeps the clip that was already fetched for it.
-      const same = !draft || draft.tone === mood;
-      return { ...state, mood, draft: same ? draft : { ...draft, tone: mood } };
+      const same = !draft || draft.mood === mood;
+      return { ...state, mood, draft: same ? draft : { ...draft, mood } };
     }
     case 'speak': {
       const { text, from } = action;

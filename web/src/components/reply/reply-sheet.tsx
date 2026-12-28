@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import { MoodRow } from '@/components/reply/mood-row';
+import { MoodChip, MoodList } from '@/components/reply/mood';
 import { SentenceBox } from '@/components/reply/sentence-box';
 import { Button, keepKeyboard } from '@/components/ui/button';
 import { WaveIcon } from '@/components/ui/icons';
@@ -8,7 +8,7 @@ import { Sheet } from '@/components/ui/sheet';
 import type { Conversation } from '@/hooks/use-conversation';
 import { useProfile, useWords } from '@/hooks/use-stored';
 import { openersIn, PHRASES } from '@/lib/talk/phrases';
-import { hasAnswer, isPicked, joinPicks, MAX_ANSWERS, toneOf, type TurnState } from '@/lib/talk/turn';
+import { hasAnswer, isPicked, joinPicks, MAX_ANSWERS, type TurnState } from '@/lib/talk/turn';
 
 const CHIP =
   'min-h-14 rounded-full px-2 text-[22px] short:min-h-12.5 short:text-xl short:nth-[n+5]:hidden';
@@ -18,13 +18,15 @@ const CHIP =
  * topic. Nothing is heard until "Speak it" is tapped.
  */
 export function ReplySheet({ conversation }: { conversation: Conversation }) {
-  const { state, joining, dispatch, speak, speakPhrase } = conversation;
+  const { state, joining, detected, dispatch, speak, speakPhrase } = conversation;
   const { target, picks, draft, wanted } = state;
   const words = useWords();
   const language = useProfile()?.language ?? 'en';
   const box = useRef<HTMLTextAreaElement>(null);
   // True while a keyboard covers the lower part of the screen.
   const [typing, setTyping] = useState(false);
+  // True while the moods stand in place of the answers.
+  const [choosing, setChoosing] = useState(false);
 
   const answers = target ? state.suggestions : openersIn(language);
   const loading = target !== null && wanted && answers.length === 0;
@@ -48,7 +50,17 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
         onFold={fold}
       />
 
-      {!typing && (
+      {!typing && choosing && (
+        <MoodList
+          mood={state.mood}
+          onChoose={(mood) => {
+            dispatch({ type: 'mood', mood });
+            setChoosing(false);
+          }}
+        />
+      )}
+
+      {!typing && !choosing && (
         <div aria-busy={loading} className="grid shrink-0 grid-cols-2 gap-2.5 short:gap-2">
           {answers.map((item) => {
             const picked = isPicked(state, item);
@@ -89,7 +101,11 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
       )}
 
       {!typing && (
-        <MoodRow tone={toneOf(state)} onChoose={(mood) => dispatch({ type: 'mood', mood })} />
+        <MoodChip
+          mood={state.mood ?? detected}
+          open={choosing}
+          onToggle={() => setChoosing(!choosing)}
+        />
       )}
 
       <div className="flex shrink-0 gap-3">

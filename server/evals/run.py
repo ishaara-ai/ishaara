@@ -23,6 +23,7 @@ import uvicorn
 import websockets
 
 import main
+import moods
 from evals import checks, judge
 from evals.audio import FAMILY_VOICES, question_clip, samples, with_babble
 from evals.client import eval_sarvam
@@ -31,10 +32,13 @@ from speech import DEVANAGARI, to_devanagari
 
 HERE = Path(__file__).parent
 AT_ONCE = 8
+# Lines where sounding annoyed or joking would hurt, and what `detect` gives back when it fails.
+CALM = {"plain", "medical", "sad", "urgent"}
+FAILED = "failed"
 # The phone waits this long to be sure someone has stopped talking.
 PAUSE_SECONDS = 0.8
-# Sarvam allows 60 chat requests a minute on the basic plan, and a timed turn makes 3.
-TURN_SECONDS = 3.5
+# Sarvam allows 60 chat requests a minute on the basic plan, and a timed turn makes 4.
+TURN_SECONDS = 4.5
 
 
 def cases(name: str) -> list[dict]:
@@ -295,6 +299,37 @@ async def devanagari_suite(_, report: Report, args):
     report.share("Every nahi and mat is kept", negative, 1.0)
 
 
+async def mood_suite(_, report: Report, args):
+    """The mood worked out for a line. The route also makes audio, so this calls the function."""
+
+    async def one(case):
+        for _ in range(20):
+            # A failed request looks like neutral to the app, so ask for a mood nobody would pick.
+            started = time.perf_counter()
+            mood = await moods.detect(eval_sarvam(), case["text"], case["heard"], FAILED)
+            if mood != FAILED:
+                return case, mood or "neutral", time.perf_counter() - started
+            await asyncio.sleep(4)
+        raise RuntimeError("no mood came back")
+
+    done = [x for x in await each(cases("mood") * args.repeat, one, report) if x]
+    right, harmless = [], []
+    for case, mood, _ in done:
+        report.rows.append({"case": case["id"], "got": mood, "moods": case["moods"]})
+        right.append(mood in case["moods"])
+        if case["group"] in CALM:
+            harmless.append(mood not in ("annoyed", "joking"))
+        if not right[-1]:
+            details = {key: case[key] for key in ("group", "heard", "text", "moods")}
+            report.miss(f"{mood}", case["id"], **details)
+    report.share("Mood fits the line", right, 0.85)
+    report.share("Never annoyed or joking on plain, medical, sad or urgent lines", harmless, 1.0)
+    for group in dict.fromkeys(case["group"] for case, *_ in done):
+        fits = [mood in case["moods"] for case, mood, _ in done if case["group"] == group]
+        report.share(f"  {group}", fits)
+    report.seconds("Time to work it out", [seconds for *_, seconds in done])
+
+
 async def voice_suite(client, report: Report, args):
     """Speaks a line, then has Sarvam write down what it hears. A miss can be either's fault: listen."""
     clips = args.out / "clips"
@@ -445,10 +480,11 @@ async def turn_suite(client, report: Report, args):
             continue
         steps["answers"].append(PAUSE_SECONDS + steps["transcribe"][-1] + steps["suggest"][-1])
         first = found.json()["suggestions"][0]
-        mood = None if first["tone"] == "neutral" else first["tone"]
+        guess = None if first["tone"] == "neutral" else first["tone"]
         for model in ("pro", "flash"):
-            body = {"text": first["text"], "mood": mood, "voice": case["voice"], "model": model}
-            await timed(model, "/speak", json=body)
+            body = {"text": first["text"], "voice": case["voice"], "model": model}
+            auto = {"mood": "auto", "guess": guess, "heard": heard.json()["heard"]}
+            await timed(model, "/speak", json=body | auto)
         report.rows.append({"case": case["id"], **{k: round(v[-1], 2) for k, v in steps.items() if v}})
     report.share("Turn reached answers", [True] * (len(asked) - failed) + [False] * failed)
     report.seconds("End of question to answers, with the 0.8s pause", steps["answers"], 3)
@@ -464,6 +500,7 @@ SUITES = {
     "more": more_suite,
     "compose": compose_suite,
     "devanagari": devanagari_suite,
+    "mood": mood_suite,
     "voice": voice_suite,
     "hear": hear_suite,
     "turn": turn_suite,

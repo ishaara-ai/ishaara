@@ -8,7 +8,7 @@ from sarvamai import AsyncSarvamAI
 from sarvam import FAST_OPTIONS, PRO_OPTIONS, AppError, chat
 
 Voice = Literal["male", "female"]
-Mood = Literal["warm", "joking", "tired", "annoyed"]
+Mood = Literal["warm", "joking", "tired", "annoyed", "sad", "urgent"]
 Model = Literal["pro", "flash"]
 
 MAX_TTS_CHARS = 500
@@ -19,6 +19,8 @@ MOOD_TAGS = {
     "joking": "<happy>[LAUGH] ",
     "tired": "<sad>[SIGH] ",
     "annoyed": "<angry>",
+    "sad": "<sad>",
+    "urgent": "<shout>",
 }
 # Flash has no tags. A slower pace is the one change to its voice that could be measured.
 FLASH_PACE = {"tired": 0.85}
@@ -47,15 +49,20 @@ async def to_devanagari(sarvam: AsyncSarvamAI, line: str) -> str:
     return converted if len(converted.split()) == len(line.split()) else line
 
 
-async def line_to_speak(sarvam: AsyncSarvamAI, text: str, mood: Mood | None, model: Model) -> str:
-    """Only our own mood tags reach Sarvam, and only on Pro."""
+def words_to_speak(text: str) -> str:
+    """The line without tags, once it's sure that there is something to say."""
     clean = strip_tags(text)
     if not clean:
         raise AppError("no_speech")
     if len(text) > MAX_TTS_CHARS:
         raise AppError("too_long")
+    return clean
+
+
+def with_mood(line: str, mood: Mood | None, model: Model) -> str:
+    """Only our own mood tags reach Sarvam, and only on Pro."""
     # The rewrite can bring in tags of its own.
-    line = strip_tags(await to_devanagari(sarvam, clean))
+    line = strip_tags(line)
     if model == "pro" and mood:
         line = MOOD_TAGS[mood] + line
     if len(line) > MAX_TTS_CHARS:
