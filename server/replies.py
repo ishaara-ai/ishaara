@@ -47,7 +47,7 @@ neutral for plain facts, questions that only ask for information, and anything a
 
 COMPOSE = """
 The user picked several short answers. Join them into one natural reply of at most 2 short sentences.
-Keep the meaning of every pick, including every "nahi". Add only small joining words such as "par", "aur" or "toh".
+Keep every word of every pick, in the same order. Between picks you may add "par" or "aur". Add no other word, not even "toh", "main" or "mujhe".
 Answer with the reply only."""
 
 # Repeats what family said, or the model sometimes answers one of the examples instead.
@@ -88,6 +88,9 @@ EXAMPLES = [
     ),
 ]
 
+# All a joined reply may add between picks. "Kyunki" or "toh" would say one thing causes another.
+# Without one there must be a pause: "Nahi. Jaana hai." and "Nahi jaana hai." mean the opposite.
+BETWEEN_PICKS = r"(?:[.,!।]+\s+(?:(?:par|lekin|aur)\s+)?|\s+(?:par|lekin|aur)\s+)"
 MEDICINE = re.compile(
     r"\b(?:dawa|dava|goli|tablet|medicine|injection|syrup)|दवा|गोली|टैबलेट|इंजेक्शन", re.I
 )
@@ -197,6 +200,16 @@ def key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+def only_joins(joined: str, picks: list[str]) -> bool:
+    """Whether a reply says every pick as written, with only a pause or a joining word in between."""
+    said = [re.escape(pick.strip().rstrip(".,!।")) for pick in picks]
+    return bool(re.fullmatch(BETWEEN_PICKS.join(said) + r"[.!।]*", joined.strip(), re.I))
+
+
+def as_picked(picks: list[str]) -> str:
+    return " ".join(pick if pick[-1] in ".!?।" else f"{pick}." for pick in map(str.strip, picks) if pick)
+
+
 def claims_medicine(text: str, said: str) -> bool:
     """Whether an answer states something about medicine when nobody brought it up."""
     return bool(MEDICINE.search(text)) and not text.endswith("?") and not MEDICINE.search(said)
@@ -251,5 +264,7 @@ async def compose(
         joined = await chat("compose", sarvam, messages, temperature=0.2, max_tokens=300)
         if not joined:
             raise AppError("upstream_failed")
-        statements = [joined]
+        # The model once turned "very tasty" into "I can't say how it is". Said one after another,
+        # the picks are less smooth but always true.
+        statements = [joined if only_joins(joined, statements) else as_picked(statements)]
     return " ".join(statements + questions)
