@@ -1,33 +1,32 @@
-import { Button } from '@/components/ui/button';
-import type { Problem } from '@/lib/talk/turn';
+import type { ReactNode } from 'react';
 
-type NoticeProps = { problem: Problem; onRetry: () => void };
+type NoticeProps = {
+  icon?: ReactNode;
+  title: string;
+  hint?: string;
+  action?: { label: string; onClick: () => void };
+  /** `status` waits for a screen reader to finish, and `alert` doesn't. */
+  role?: 'alert' | 'status';
+};
 
-/** Says what a tap just did, with a way back. */
-export function UndoNotice({ message, onUndo }: { message: string; onUndo: () => void }) {
+/** Says what went wrong, or what a tap just did, with a button when there's something to do. */
+export function Notice({ icon, title, hint, action, role = 'alert' }: NoticeProps) {
   return (
     <div
-      role="status"
-      className="mx-3.5 mb-3 flex shrink-0 items-center gap-3 rounded-[18px] border-2 border-talk-older-3 px-4 py-2 text-talk-older-1">
-      <p className="flex-1 text-lg leading-6 font-medium">{message}</p>
-      <Button kind="light" onClick={onUndo} className="rounded-full px-5 text-lg">
-        Undo
-      </Button>
-    </div>
-  );
-}
-
-/** Says what went wrong, with a button when there's something to do about it. */
-export function Notice({ problem: { message, fix }, onRetry }: NoticeProps) {
-  return (
-    <div
-      role="alert"
-      className="mx-3.5 mb-3 flex shrink-0 items-center gap-3 rounded-[18px] border-2 border-warning px-4 py-2 text-warning">
-      <p className="flex-1 text-lg leading-6 font-medium">{message}</p>
-      {fix === 'retry' && (
-        <Button kind="light" onClick={onRetry} className="rounded-full px-4 text-lg">
-          Try again
-        </Button>
+      role={role}
+      className="fade-in mx-3.5 mt-2.5 flex shrink-0 items-center gap-3.5 rounded-[28px] bg-text py-3 pr-3 pl-4.5 text-ink">
+      {icon}
+      <p className="min-w-0 flex-1 text-lg leading-[26px] font-medium">
+        <b className="block text-[22px] leading-[30px] font-semibold">{title}</b>
+        {hint}
+      </p>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          className="press min-h-14 max-w-[45%] shrink-0 touch-manipulation rounded-full bg-ink px-5 text-lg leading-6 font-semibold text-text">
+          {action.label}
+        </button>
       )}
     </div>
   );

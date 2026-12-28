@@ -1,6 +1,8 @@
+import asyncio
 import base64
 import json
 from types import SimpleNamespace
+from typing import get_args
 
 import httpx
 import pytest
@@ -8,7 +10,9 @@ from fastapi.testclient import TestClient
 from sarvamai.core.api_error import ApiError
 
 import main
+import moods
 import replies
+import speech
 from sarvam import get_sarvam
 
 client = TestClient(main.app)
@@ -114,8 +118,10 @@ def test_speak_returns_audio(sarvam):
     [
         ("warm", "pro", "<happy>खा लिया"),
         ("joking", "pro", "<happy>[LAUGH] खा लिया"),
-        ("tired", "pro", "[SIGH] खा लिया"),
+        ("tired", "pro", "<sad>[SIGH] खा लिया"),
         ("annoyed", "pro", "<angry>खा लिया"),
+        ("sad", "pro", "<sad>खा लिया"),
+        ("urgent", "pro", "<shout>खा लिया"),
         (None, "pro", "खा लिया"),
         ("annoyed", "flash", "खा लिया"),
     ],
@@ -123,6 +129,50 @@ def test_speak_returns_audio(sarvam):
 def test_mood_tags(sarvam, mood, model, expected):
     speak(mood=mood, model=model)
     assert sarvam.calls[0]["text"] == expected
+
+
+@pytest.mark.parametrize(
+    ("mood", "model", "pace"),
+    [("tired", "flash", 0.85), ("tired", "pro", None), ("warm", "flash", None)],
+)
+def test_only_a_tired_flash_line_is_slower(sarvam, mood, model, pace):
+    speak(mood=mood, model=model)
+    assert sarvam.calls[0].get("pace") == pace
+
+
+def test_auto_works_out_the_mood_from_what_was_heard(sarvam):
+    sarvam.chat_answers = ['{"mood": "joking"}']
+    response = speak(mood="auto", heard="मैंने खाना बनाया!")
+    assert response.headers["x-mood"] == "joking"
+    asked, spoken = sarvam.calls
+    assert asked["messages"][-1]["content"] == "Family: मैंने खाना बनाया!\nUser: खा लिया"
+    assert spoken["text"] == "<happy>[LAUGH] खा लिया"
+
+
+@pytest.mark.parametrize("answer", ["{broken", "[]", "{}", ""])
+def test_a_mood_that_fails_falls_back_to_the_guess(sarvam, answer):
+    sarvam.chat_answers = [answer] * 2
+    assert speak(mood="auto", guess="tired").headers["x-mood"] == "tired"
+    assert speak(mood="auto").headers["x-mood"] == "neutral"
+
+
+def test_a_slow_mood_does_not_hold_up_the_voice(sarvam, monkeypatch):
+    async def slow(**_):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(moods, "WAIT_SECONDS", 0.01)
+    sarvam.chat.completions = slow
+    assert speak(mood="auto", guess="warm").headers["x-mood"] == "warm"
+
+
+def test_flash_uses_the_guess_without_asking(sarvam):
+    response = speak(mood="auto", guess="tired", model="flash")
+    assert response.headers["x-mood"] == "tired"
+    assert [call.get("pace") for call in sarvam.calls] == [0.85]
+
+
+def test_every_mood_has_a_tag():
+    assert set(speech.MOOD_TAGS) == set(get_args(speech.Mood))
 
 
 @pytest.mark.parametrize("model", ["pro", "flash"])

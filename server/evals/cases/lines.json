@@ -28,5 +28,7 @@
 {"id":"l27","voice":"female","text":"Maine kab mana kiya?","want":"मैंने कब मना किया?"},
 {"id":"l28","voice":"male","text":"Na chai chahiye na coffee.","want":"न चाय चाहिए न coffee।"},
 {"id":"l29","voice":"female","text":"Gale mein bahut dard ho raha hai, doctor ko bulao.","want":"गले में बहुत दर्द हो रहा है, doctor को बुलाओ।"},
-{"id":"l30","voice":"male","text":"Theek hai.","want":"ठीक है।"}
+{"id":"l30","voice":"male","text":"Theek hai.","want":"ठीक है।"},
+{"id":"l31","say":true,"mood":"sad","voice":"male","text":"Uski bahut yaad aati hai.","want":"उसकी बहुत याद आती है।"},
+{"id":"l32","say":true,"mood":"urgent","voice":"female","text":"Jaldi aao, mujhe madad chahiye!","want":"जल्दी आओ, मुझे मदद चाहिए!"}
 ]

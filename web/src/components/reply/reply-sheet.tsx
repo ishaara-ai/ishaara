@@ -1,116 +1,172 @@
-import { Button } from '@/components/ui/button';
-import { KeyboardIcon, VoiceIcon } from '@/components/ui/icons';
+import { useRef, useState } from 'react';
+
+import { MoodChip, MoodList } from '@/components/reply/mood';
+import { SentenceBox } from '@/components/reply/sentence-box';
+import { Button, keepKeyboard } from '@/components/ui/button';
+import { WaveIcon } from '@/components/ui/icons';
 import { Sheet } from '@/components/ui/sheet';
 import type { Conversation } from '@/hooks/use-conversation';
-import { PHRASES } from '@/lib/talk/phrases';
-import { hasAnswer, includesAnswer, MAX_ANSWERS, ownWords } from '@/lib/talk/turn';
+import { useProfile, useWords } from '@/hooks/use-stored';
+import { openersIn, PHRASES } from '@/lib/talk/phrases';
+import { hasAnswer, isPicked, joinPicks, MAX_ANSWERS, type TurnState } from '@/lib/talk/turn';
 
-const CHIP = 'rounded-[27px] px-2 text-[22px]';
-const ICON_CHIP = `flex items-center justify-center gap-2 ${CHIP}`;
+const CHIP =
+  'min-h-14 rounded-full px-2 text-[22px] short:min-h-12.5 short:text-xl short:nth-[n+5]:hidden';
 
-/** Builds one sentence from short answers. Nothing is heard until Speak it is tapped. */
+/**
+ * Makes one sentence: an answer to a line, something to add to the user's own line, or a new
+ * topic. Nothing is heard until "Speak it" is tapped.
+ */
 export function ReplySheet({ conversation }: { conversation: Conversation }) {
-  const { state, joining, dispatch, speak, speakPhrase } = conversation;
-  const { target, suggestions, picks, draft, wanted } = state;
-  const answered = hasAnswer(state);
-  const typed = ownWords(state);
+  const { state, joining, detected, dispatch, speak, speakPhrase } = conversation;
+  const { target, picks, draft, wanted } = state;
+  const words = useWords();
+  const language = useProfile()?.language ?? 'en';
+  const box = useRef<HTMLTextAreaElement>(null);
+  // True while a keyboard covers the lower part of the screen.
+  const [typing, setTyping] = useState(false);
+  // True while the moods stand in place of the answers.
+  const [choosing, setChoosing] = useState(false);
+
+  const answers = target ? state.suggestions : openersIn(language);
+  const loading = target !== null && wanted && answers.length === 0;
   // No answers came, for example without internet. These clips are saved on the page.
-  const stuck = suggestions.length === 0 && !wanted;
+  const stuck = target !== null && !wanted && answers.length === 0;
+
+  function fold() {
+    // The first tap only puts the keyboard away.
+    if (typing) box.current?.blur();
+    else dispatch({ type: 'fold' });
+  }
 
   return (
-    <Sheet
-      label="Your reply"
-      onFold={() => dispatch({ type: 'fold' })}
-      title={
-        <>
-          <p className="text-lg leading-6 font-medium text-reply-text-soft">Replying to</p>
-          <p className="line-clamp-3 text-[22px] leading-[30px] font-semibold">{target?.text}</p>
-        </>
-      }>
-      <div aria-live="polite" className="shrink-0">
-        {draft ? (
-          <button
-            type="button"
-            aria-label={`Change your sentence: ${draft.text}`}
-            onClick={() => dispatch({ type: 'show', panel: 'editing' })}
-            className="flex min-h-24 w-full cursor-pointer touch-manipulation items-center rounded-[18px] border-3 border-reply-text bg-reply-field px-3.5 py-2.5 text-left text-2xl leading-[33px] font-semibold">
-            {draft.text}
-          </button>
-        ) : (
-          <p className="flex min-h-24 items-center justify-center rounded-[18px] border-2 border-dashed border-reply-text-soft px-3.5 text-center text-[22px] leading-7 font-medium text-reply-text-soft">
-            {joining
-              ? 'Making one sentence…'
-              : wanted
-                ? 'Finding answers…'
-                : stuck
-                  ? 'Type your answer, or tap one to say it'
-                  : 'Tap to build your sentence'}
-          </p>
-        )}
-      </div>
+    <Sheet onFold={fold} title={<Title target={target} />}>
+      <SentenceBox
+        box={box}
+        text={draft?.text ?? joinPicks(picks)}
+        joining={joining}
+        onEdit={(text) => dispatch({ type: 'edited', text })}
+        onTyping={setTyping}
+        onFold={fold}
+      />
 
-      <div className="grid shrink-0 grid-cols-2 gap-2">
-        {suggestions.map((item) => {
-          const picked = includesAnswer(picks, item);
-          return (
-            <Button
-              key={item.text}
-              kind={picked ? 'solid' : 'field'}
-              aria-label={`${item.label}. ${item.text}`}
-              aria-pressed={picked}
-              onClick={() => dispatch({ type: 'toggle', suggestion: item })}
-              className={CHIP}>
-              {item.label}
-            </Button>
-          );
-        })}
-        {suggestions.length === 0 &&
-          wanted &&
-          // Holds the place of the answers, so nothing jumps when they arrive.
-          Array.from({ length: MAX_ANSWERS }, (_, index) => (
-            <span
-              key={index}
-              aria-hidden
-              className="h-13 animate-pulse rounded-[27px] border-2 border-dashed border-reply-text-soft"
-            />
-          ))}
-        {stuck &&
-          PHRASES.map((phrase) => (
-            <Button
-              key={phrase.label}
-              kind="field"
-              aria-label={`Say ${phrase.label} now`}
-              onClick={() => speakPhrase(phrase)}
-              className={ICON_CHIP}>
-              <VoiceIcon className="size-6" />
-              {phrase.label}
-            </Button>
-          ))}
-        <Button
-          kind={typed ? 'solid' : 'field'}
-          onClick={() => dispatch({ type: 'show', panel: 'typing' })}
-          className={ICON_CHIP}>
-          <KeyboardIcon />
-          {typed ? 'My words' : 'Type'}
-        </Button>
-      </div>
+      {!typing && choosing && (
+        <MoodList
+          mood={state.mood}
+          onChoose={(mood) => {
+            dispatch({ type: 'mood', mood });
+            setChoosing(false);
+          }}
+        />
+      )}
 
-      <div className="flex shrink-0 gap-2.5 pt-1">
-        <Button
-          kind="line"
-          disabled={!answered && (wanted || stuck)}
-          onClick={() => dispatch({ type: answered ? 'clear' : 'more' })}
-          className="min-h-19 flex-3 rounded-[20px] text-[22px]">
-          {answered ? 'Clear' : 'More'}
-        </Button>
+      {!typing && !choosing && (
+        <div aria-busy={loading} className="grid shrink-0 grid-cols-2 gap-2.5 short:gap-2">
+          {answers.map((item) => {
+            const picked = isPicked(state, item);
+            return (
+              <Button
+                key={item.text}
+                kind={picked ? 'picked' : 'plain'}
+                aria-label={`${item.label}. ${item.text}`}
+                aria-pressed={picked}
+                onClick={() => dispatch({ type: 'toggle', suggestion: item })}
+                className={CHIP}>
+                {item.label}
+              </Button>
+            );
+          })}
+          {loading &&
+            // Holds the place of the answers, so nothing jumps when they arrive.
+            Array.from({ length: MAX_ANSWERS }, (_, index) => (
+              <span
+                key={index}
+                role={index === 0 ? 'status' : undefined}
+                className={`${CHIP} animate-pulse bg-surface/40`}>
+                {index === 0 && <span className="sr-only">{words.finding}</span>}
+              </span>
+            ))}
+          {stuck &&
+            PHRASES.map((phrase) => (
+              <Button
+                key={phrase.label}
+                kind="plain"
+                onClick={() => speakPhrase(phrase)}
+                className={`flex items-center justify-center gap-2 ${CHIP}`}>
+                <WaveIcon className="size-6 text-voice" />
+                {phrase.label}
+              </Button>
+            ))}
+        </div>
+      )}
+
+      {!typing && (
+        <MoodChip
+          mood={state.mood ?? detected}
+          open={choosing}
+          onToggle={() => setChoosing(!choosing)}
+        />
+      )}
+
+      <div className="flex shrink-0 gap-3">
+        <LeftButton conversation={conversation} typing={typing} />
         <Button
           kind="voice"
           disabled={!draft}
-          onClick={speak}
-          className="min-h-19 flex-6 rounded-[20px] text-[30px]">
-          Speak it
+          onMouseDown={keepKeyboard}
+          onClick={() => {
+            box.current?.blur();
+            speak();
+          }}
+          className="flex min-h-18 basis-57.5 items-center justify-center gap-3 rounded-full px-3 text-[26px] short:min-h-15.5 short:basis-50 short:text-2xl">
+          <WaveIcon />
+          {words.speakIt}
         </Button>
       </div>
     </Sheet>
+  );
+}
+
+function Title({ target }: { target: TurnState['target'] }) {
+  const words = useWords();
+  if (!target) {
+    return <p className="text-[22px] leading-[30px] font-semibold">{words.whatToSay}</p>;
+  }
+  const own = target.who === 'user';
+  const size = target.text.length > 50 ? 'text-[22px]' : 'text-[26px] short:text-2xl';
+  return (
+    <>
+      <p className={`text-lg leading-[25px] font-medium ${own ? 'text-voice' : 'text-listen'}`}>
+        {own ? words.youSaid : words.replyingTo}
+      </p>
+      <p className={`line-clamp-2 leading-[1.28] font-semibold ${size} ${own ? 'text-voice' : ''}`}>
+        {target.text}
+      </p>
+    </>
+  );
+}
+
+type LeftButtonProps = { conversation: Conversation; typing: boolean };
+
+/** Clears the sentence, then takes that back. With nothing to clear, it brings other answers. */
+function LeftButton({ conversation: { state, dispatch }, typing }: LeftButtonProps) {
+  const words = useWords();
+  const canAskMore = !typing && state.target !== null && state.suggestions.length > 0;
+  const [label, type, disabled] = hasAnswer(state)
+    ? ([words.clear, 'clear', false] as const)
+    : state.cleared
+      ? ([words.undo, 'unclear', false] as const)
+      : canAskMore
+        ? ([words.newWords, 'more', state.wanted] as const)
+        : ([words.clear, 'clear', true] as const);
+  return (
+    <Button
+      kind="bare"
+      disabled={disabled}
+      onMouseDown={keepKeyboard}
+      onClick={() => dispatch({ type })}
+      className="min-w-0 flex-1 rounded-full px-1 text-xl leading-6 short:text-lg">
+      {label}
+    </Button>
   );
 }

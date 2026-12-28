@@ -20,6 +20,7 @@ Each run saves `misses.txt`, `results.json` and any clips in `evals/results/`. R
 | `more` | Does More give new answers that fit and invent nothing? |
 | `compose` | Does joining picks keep every meaning? |
 | `devanagari` | Does the rewrite for the voice keep every word? |
+| `mood` | Is the mood worked out for a line the right one? |
 | `voice` | Does Sarvam hear the spoken line as it was written? |
 | `hear` | Are questions heard correctly, in quiet and with people talking? |
 | `turn` | How long does each step take? |
@@ -35,5 +36,6 @@ Add a line to a file in `cases/`. In `suggest.json`, `wants` lists what the user
 - **Rate limits.** Sarvam's basic plan allows 60 chat requests a minute for the whole account. The runner waits them out. Run `turn` by itself, and not while people are using the app.
 - **The judge is Gemma,** called through Sarvam. It can be wrong, so read its reasons.
 - **The questions are written, not collected,** and a computer voice asks them. Real families in real rooms will be harder.
+- **The moods in `mood.json` were marked by AI.** A Hindi speaker still has to check them, in `moods`.
 - **`voice` can't tell who was wrong,** the voice or the listener. Play the clip. It also can't judge whether a mood sounds right.
 - `devanagari` always tests the code here, even with `--url`.

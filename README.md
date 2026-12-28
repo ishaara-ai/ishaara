@@ -25,11 +25,13 @@ flowchart LR
 
 - **Mix answers:** pick "Haan khaaya" and "Chai nahi", and it says one natural sentence covering both.
 - **Reply to any line:** a question opens a reply by itself. Tapping any other line replies to that one, while the talk keeps running above.
-- **Join in:** the hand button says a saved "Ek minute", then offers lines that are spoken at one tap.
+- **Join in:** the "Ek minute" button says just that, from a saved clip, then offers lines that are spoken at one tap.
 - **Quick replies:** Haan, Nahi and Ek minute are saved clips that need no internet. On the web, Haan and Nahi show up when answers can't be fetched.
-- **New talk:** one tap clears the screen and the earlier lines, so the next person starts fresh. It can be undone for a few seconds. Web only for now.
+- **Say more:** after speaking, one tap adds a second sentence to your own. Web only for now.
+- **Your voice:** choose a female or male voice at the start, and the replies use the right grammar. Web only for now.
+- **New talk:** End goes back to the home screen, so the next talk starts fresh. It can be undone for a few seconds. Web only for now.
 - **Type instead:** any Hindi or Hinglish line can be typed and spoken.
-- **Tone:** each answer carries one, such as warm, joking, tired or annoyed, and the voice follows it.
+- **Mood:** on the web, the voice sounds warm, joking, sad, tired, annoyed, urgent or neutral, worked out from the sentence and what family just said. The user never has to choose, but can change it before speaking.
 
 ## What works today
 
@@ -56,7 +58,7 @@ Most of these were repeats of one test question, so treat them as a first look. 
 
 ## Engineering worth a look
 
-- **The voice is ready before the tap.** Bulbul v4 Pro has more emotion but can be slow. As soon as there's a sentence, its Pro clip is fetched silently. If it isn't ready when the user taps Speak, Flash is requested too and whichever arrives first plays. See [`use-speaker.ts`](web/src/hooks/use-speaker.ts).
+- **The voice is ready before the tap.** Bulbul v4 Pro has more emotion but can be slow. As soon as there's a sentence, its Pro clip is fetched silently. If it isn't ready when the user taps Speak, Flash is requested too and whichever arrives first plays. Flash can't show a mood, so on the web Pro gets up to a second to arrive first. See [`use-speaker.ts`](web/src/hooks/use-speaker.ts).
 - **It must never change what someone meant.** Losing one "nahi" flips a sentence. When Hinglish is rewritten in Devanagari for the voice, the server compares word counts and speaks the original if they differ. Picked questions are added word for word. See [`speech.py`](server/speech.py) and [`replies.py`](server/replies.py).
 - **Buttons don't move under a finger.** New speech refreshes the suggestions, but they hold still once the user starts choosing. Anything said while a reply plays belongs to the next turn. One tested reducer holds these rules: [`turn.ts`](web/src/lib/talk/turn.ts).
 - **It finds pauses on the device.** Live audio is cut into phrases by comparing speech with the noise level of the room, so the mic can stay on through a conversation. See [`pause-detector.ts`](web/src/lib/audio/pause-detector.ts).
@@ -108,8 +110,8 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 **Tests**
 
 ```sh
-cd server && uv run pytest     # 69 tests
-cd web && npm test             # 47 tests
+cd server && uv run pytest     # 82 tests
+cd web && npm test             # 64 tests
 ```
 
 The tests use a fake Sarvam. To measure the real answers, voices and speed, run the [evals](server/evals/README.md).
@@ -122,7 +124,7 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 | `WS /listen` | Audio while someone talks | The words so far |
 | `POST /suggest` | What was said, the last few lines, the voice | 4 to 6 answers, each with a label, sentence and tone |
 | `POST /compose` | 2 to 6 picked sentences | One joined reply |
-| `POST /speak` | A line, a tone, the voice and the model | MP3 audio |
+| `POST /speak` | A line, a mood or `auto`, what it answers, the voice and the model | MP3 audio, with the mood in a header |
 | `GET /health` | Nothing | `ok`, without calling Sarvam |
 
 [SPEC.md](SPEC.md) has the fields, limits and error codes.
@@ -139,7 +141,7 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 ## Known limits
 
 - Listens in any language Sarvam knows, but suggests and speaks only Hindi and Hinglish.
-- Always uses the male voice and male grammar for now. The API already supports both.
+- The Android app always uses the male voice and male grammar for now. The API already supports both.
 - Needs internet for everything except the three quick replies.
 - No rate limit yet, so a public link would spend the project's Sarvam credits.
 - It can't tell who is speaking, and noisy rooms are untested.
@@ -147,7 +149,7 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 ## What's next
 
 1. Test with someone who can't speak, and with more families.
-2. Let the user choose a male or female voice.
+2. Let Android users choose a male or female voice, as on the web.
 3. Add a rate limit, then share a public link.
 4. Add saved lines for places such as home, the doctor and shops.
 5. With clear consent, let people use their own voice from an old recording.

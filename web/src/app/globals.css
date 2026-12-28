@@ -1,78 +1,123 @@
 @import 'tailwindcss';
 
-/* Navy is the family's talk, paper is the user's reply, and orange is the phone's voice. */
+/*
+ * Black everywhere. Each bright colour means one thing: violet is listening to them, pink is what
+ * the user picked, and yellow is the user's voice.
+ */
 @theme {
-  --color-talk-bg: #14213d;
-  --color-talk-raised: #24365f;
-  --color-talk-latest: #f4efe6;
-  --color-talk-older-1: #c9d3ea;
-  --color-talk-older-2: #aebbdc;
-  /* Nothing on navy is fainter than this. */
-  --color-talk-older-3: #98a7cd;
+  --color-bg: #0b0a0a;
+  --color-sheet: #1c181c;
+  /* Buttons. Plum, since near-black ones disappear into the background. */
+  --color-surface: #5f4c74;
+  --color-surface-high: #725c89;
 
-  --color-reply-bg: #efe7da;
-  --color-reply-field: #fffaf2;
-  --color-reply-text: #14213d;
-  --color-reply-text-soft: #43507a;
+  --color-text: #fff7ee;
+  --color-text-1: #dccfc8;
+  --color-text-2: #bbada7;
+  /* Nothing is fainter than this. */
+  --color-text-3: #a0928d;
+  /* On cream, violet, pink and yellow. */
+  --color-ink: #171214;
 
-  /* Only for what makes the phone speak, or is speaking. Text on it is 24px or larger. */
-  --color-voice: #e2562b;
-  --color-on-voice: #14213d;
-
-  /* On navy, and always with words. */
-  --color-warning: #f7c04a;
-  --color-focus: #7fc4ff;
+  --color-listen: #b69cff;
+  --color-picked: #ff86b6;
+  --color-voice: #ffc83d;
+  /* Only in the logo. */
+  --color-dot: #e2562b;
 }
 
 @theme inline {
-  /* Poppins has both Latin and Devanagari letters. */
-  --font-sans: var(--font-poppins);
+  /* Poppins has Latin and Devanagari letters. The others are for the other languages of the app. */
+  --font-sans:
+    var(--font-poppins), var(--font-bengali), var(--font-tamil), var(--font-telugu),
+    var(--font-kannada), var(--font-malayalam), var(--font-gujarati), var(--font-gurmukhi),
+    var(--font-odia), sans-serif;
 }
 
 /* Room for two columns. A phone on its side is wide enough but too short. */
 @custom-variant wide (@media (min-width: 900px) and (min-height: 560px));
+/* English words are short enough for the largest size. `short` comes later, so it wins. */
+@custom-variant lang-en (&:where(html[lang="en"] *));
+/* A small phone. `use-page-size.ts` sets the class, so that a keyboard doesn't count. */
+@custom-variant short (&:where(html.short *));
 
 @layer base {
   :root {
     --app-height: 100dvh;
+    color-scheme: dark;
   }
   body {
-    background: var(--color-talk-bg);
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
   }
   :focus-visible {
-    outline: 3px solid var(--color-focus);
-    outline-offset: 2px;
+    outline: 3px solid var(--color-text);
+    outline-offset: 3px;
   }
 }
 
-@keyframes sheet-in {
+@keyframes slide-up {
   from {
     transform: translateY(60px);
     opacity: 0.4;
   }
 }
-@keyframes voice {
+@keyframes fade-in {
+  from {
+    transform: translateY(14px);
+    opacity: 0.2;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(70px);
+  }
+}
+@keyframes wave {
   50% {
     transform: scaleY(0.45);
   }
 }
 
 @layer components {
-  .sheet-in {
-    animation: sheet-in 0.24s ease-out;
+  .press {
+    transition: transform 0.12s ease-out;
   }
-  .voice-moving path {
+  .press:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .slide-up {
+    animation: slide-up 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .fade-in {
+    animation: fade-in 0.3s ease-out;
+  }
+  .rise {
+    animation: rise 1.1s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .wave-moving path {
     transform-box: fill-box;
     transform-origin: center;
-    animation: voice 0.9s ease-in-out infinite;
+    animation: wave 0.9s ease-in-out infinite;
   }
-  .voice-moving path:nth-child(2n) {
+  .wave-moving path:nth-child(2n) {
     animation-delay: 0.25s;
   }
   @media (prefers-reduced-motion: reduce) {
-    .sheet-in,
-    .voice-moving path {
+    .slide-up,
+    .fade-in,
+    .rise,
+    .wave-moving path {
       animation: none;
+    }
+    .press {
+      transition: none;
     }
   }
 }
