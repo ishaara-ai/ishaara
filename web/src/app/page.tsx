@@ -1,5 +1,5 @@
-import { TalkScreen } from '@/components/talk/talk-screen';
+import { App } from '@/components/app';
 
 export default function Page() {
-  return <TalkScreen />;
+  return <App />;
 }

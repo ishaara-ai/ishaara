@@ -1,4 +1,5 @@
-import type { Voice } from '@/lib/server/api';
+import type { Language } from '@/lib/profile/words';
+import type { Suggestion, Voice } from '@/lib/server/api';
 
 export type Phrase = {
   label: string;
@@ -27,4 +28,36 @@ export const HOLD = PHRASES.find((phrase) => !phrase.answers)!;
 
 export function phraseUrl({ clip }: Phrase, voice: Voice) {
   return `/phrases/${clip}-${voice}.mp3`;
+}
+
+function opener([label, text]: [label: string, text: string]): Suggestion {
+  return { label, text, tone: 'neutral' };
+}
+
+/** Ways to start a topic, when there is nothing to answer. */
+const OPENERS = (
+  [
+    ['Ek baat', 'Ek baat bolun?'],
+    ['Ek sawaal', 'Kuch poochna hai.'],
+    ['Paani', 'Thoda paani milega?'],
+    ['Idhar aao', 'Zara idhar aao.'],
+    ['Sab theek?', 'Sab theek hai?'],
+    ['Aaram', 'Thoda aaram karna hai.'],
+  ] as [string, string][]
+).map(opener);
+
+const HINDI_OPENERS = (
+  [
+    ['एक बात', 'एक बात बोलूँ?'],
+    ['एक सवाल', 'कुछ पूछना है।'],
+    ['पानी', 'थोड़ा पानी मिलेगा?'],
+    ['इधर आओ', 'ज़रा इधर आओ।'],
+    ['सब ठीक?', 'सब ठीक है?'],
+    ['आराम', 'थोड़ा आराम करना है।'],
+  ] as [string, string][]
+).map(opener);
+
+/** Always Hindi, since that's what the voice speaks for now. Hindi users get Hindi letters. */
+export function openersIn(language: Language) {
+  return language === 'hi' ? HINDI_OPENERS : OPENERS;
 }

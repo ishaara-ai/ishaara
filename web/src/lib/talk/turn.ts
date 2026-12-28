@@ -1,16 +1,26 @@
 import type { Line, Suggestion, Tone } from '@/lib/server/api';
 
 export type Draft = { text: string; tone: Tone };
-export type Problem = { message: string; fix?: 'retry' };
+/** What went wrong. The screen has the words for it, in the user's language. */
+export type Problem = 'offline' | 'failed' | 'missed' | 'nothingNew';
 
 /** One line of the conversation on screen. */
 type TalkLine = { id: number; who: Line['who']; text: string };
 
-/** The family line being answered, with the lines said just before it. */
-type Target = { id: number; text: string; before: Line[] };
+/** The line the user is replying to or, if it's their own, adding to. */
+type Target = {
+  id: number;
+  who: Line['who'];
+  text: string;
+  /** The lines said just before it. For the user's own line, that line is the last of them. */
+  before: Line[];
+};
 
-/** What covers the lower part of the screen. `typing` adds words, `editing` rewrites the sentence. */
-type Panel = 'closed' | 'reply' | 'guesses' | 'typing' | 'editing';
+/** What covers the lower part of the screen. `reply` without a target is for a new topic. */
+type Panel = 'closed' | 'reply' | 'guesses';
+
+/** An answer being written. */
+type Answer = Pick<TurnState, 'picks' | 'draft' | 'edited'>;
 
 /** The line being spoken now. */
 type Speaking = {
@@ -24,6 +34,8 @@ type Speaking = {
 };
 
 export type TurnState = {
+  /** True from the tap that starts a talk until End. */
+  open: boolean;
   /** What family has said since the user's last reply. */
   heard: string;
   /** Phrases still being turned into text. */
@@ -45,14 +57,20 @@ export type TurnState = {
   picks: Suggestion[];
   /** The sentence to speak. Null while nothing is picked, or while picks are being joined. */
   draft: Draft | null;
+  /** True once the user has typed in the sentence. From then on nothing rewrites it. */
+  edited: boolean;
+  /** The answer that Clear removed, while it can still be brought back. */
+  cleared: Answer | null;
   speaking: Speaking | null;
   problem: Problem | null;
+  /** Phrases in a row that had no words in them. */
+  unclear: number;
   /** Everything said, oldest first. */
   lines: TalkLine[];
   /** Null while no particular line is being answered. */
   target: Target | null;
   panel: Panel;
-  /** The talk before this one, while "New talk" can still be undone. */
+  /** The talk that just ended, while that can still be undone. */
   previous: TurnState | null;
 };
 
@@ -62,29 +80,32 @@ export type TurnAction =
   | { type: 'heard'; id: number; text: string }
   | { type: 'missed'; id: number; problem: Problem | null }
   | { type: 'suggested'; heard: string; suggestions: Suggestion[] }
-  | { type: 'suggestFailed'; message: string }
+  | { type: 'suggestFailed'; problem: Problem }
   | { type: 'more' }
   | { type: 'retry' }
   | { type: 'toggle'; suggestion: Suggestion }
   | { type: 'composed'; text: string }
   | { type: 'edited'; text: string }
-  | { type: 'typed'; text: string }
   | { type: 'clear' }
+  | { type: 'unclear' }
   | { type: 'offer' }
   | { type: 'reply'; id: number }
   | { type: 'show'; panel: Panel }
   | { type: 'fold' }
   | { type: 'unfold' }
-  | { type: 'newTalk' }
+  | { type: 'begin'; panel: Panel }
+  | { type: 'end' }
   | { type: 'undo' }
   | { type: 'forget' }
   | { type: 'speak'; text: string; from: 'draft' | 'answer' | 'hold' }
   | { type: 'spoken' }
-  | { type: 'silenced'; problem: Problem | null }
-  | { type: 'problem'; problem: Problem | null }
-  | { type: 'ended' };
+  | { type: 'silenced'; problem: Problem | null };
+
+const NO_ANSWER: Answer = { picks: [], draft: null, edited: false };
 
 export const START: TurnState = {
+  ...NO_ANSWER,
+  open: false,
   heard: '',
   pending: 0,
   live: [],
@@ -95,10 +116,10 @@ export const START: TurnState = {
   question: '',
   wanted: false,
   more: false,
-  picks: [],
-  draft: null,
+  cleared: null,
   speaking: null,
   problem: null,
+  unclear: 0,
   lines: [],
   target: null,
   panel: 'closed',
@@ -106,7 +127,16 @@ export const START: TurnState = {
 };
 
 /** The reply sheet has room for this many. The rest can still come up under "More". */
-export const MAX_ANSWERS = 5;
+export const MAX_ANSWERS = 6;
+
+/**
+ * Stands in for family when the user adds to their own line. The server suggests answers to what
+ * family said last, and after "Mujhe paratha khana hai" this brings things to add to that.
+ */
+export const GO_ON = 'Achha theek hai. Iske saath aur kya chahiye, ya aur kya poochna hai?';
+
+/** This many phrases in a row without words means the room is too loud, or the phone too far. */
+const HARD_TO_HEAR = 3;
 
 const MAX_LINES = 60;
 
@@ -118,31 +148,46 @@ export function includesAnswer(list: Suggestion[], answer: Suggestion) {
   return list.some((item) => item.text === answer.text);
 }
 
-/** Marks a pick that holds the user's own words. Suggestions always have a label. */
-const OWN_WORDS = '';
-
-function ownPick(text: string, tone: Tone = 'neutral'): Suggestion {
-  return { label: OWN_WORDS, text, tone };
-}
-
-/** The picks, with an edited sentence counted as one, so adding to it doesn't lose it. */
-function parts({ picks, draft }: TurnState): Suggestion[] {
-  return picks.length === 0 && draft ? [ownPick(draft.text, draft.tone)] : picks;
-}
-
-/** What the user typed for this answer, if anything. */
-export function ownWords(state: TurnState): string {
-  return parts(state).find((pick) => pick.label === OWN_WORDS)?.text ?? '';
-}
-
 /** The picks said one after another. They still mean what the user chose. */
 export function joinPicks(picks: Suggestion[]) {
   return picks.map((pick) => pick.text).join(' ');
 }
 
 /** What needs an answer: the chosen line, or everything said since the last reply. */
-export function askingAbout(state: TurnState): string {
-  return state.target?.text ?? state.heard;
+export function askingAbout({ target, heard }: TurnState): string {
+  return target ? (target.who === 'user' ? GO_ON : target.text) : heard;
+}
+
+/** Whether trying again would bring answers, rather than replace good ones. */
+export function needsAnswers(state: TurnState) {
+  const asking = askingAbout(state);
+  const behind = state.suggestions.length === 0 || asking !== state.question;
+  return asking !== '' && (state.more || behind);
+}
+
+export function hardToHear(state: TurnState) {
+  return state.unclear >= HARD_TO_HEAR;
+}
+
+/** Whether family is speaking, or has said something since the user's last reply. */
+export function hasNewTalk({ heard, live }: TurnState) {
+  return heard !== '' || live.length > 0;
+}
+
+/** The user's last line, while it's recent enough that they may want to add to it. */
+export function lastOwnLine({ lines }: TurnState) {
+  return lines.slice(-3).findLast((line) => line.who === 'user');
+}
+
+/** Whether tapping this answer would take it out of the sentence again. */
+export function isPicked({ edited, draft, picks }: TurnState, answer: Suggestion) {
+  return edited ? !!draft?.text.includes(answer.text) : includesAnswer(picks, answer);
+}
+
+/** Adds an answer to a sentence the user has typed in, or takes it out, and leaves the rest. */
+function toggleTyped(text: string, answer: string) {
+  if (!text.includes(answer)) return `${text.trim()} ${answer}`.trim();
+  return text.replace(answer, '').replace(/ {2,}/g, ' ').trim();
 }
 
 function isQuestion(text: string) {
@@ -181,19 +226,20 @@ function refresh(state: TurnState): TurnState {
 function replyTo(state: TurnState, id: number): TurnState {
   if (state.speaking) return state;
   if (state.target?.id === id) return { ...state, panel: 'reply' };
-  const index = state.lines.findIndex((line) => line.id === id && line.who === 'family');
+  const index = state.lines.findIndex((line) => line.id === id);
   if (index < 0) return state;
-  const { text } = state.lines[index];
+  const { text, who } = state.lines[index];
   const before = state.lines
-    .slice(Math.max(0, index - MAX_HISTORY), index)
+    .slice(0, who === 'user' ? index + 1 : index)
+    .slice(-MAX_HISTORY)
     .map((line): Line => ({ who: line.who, text: line.text }));
-  const fresh = state.question === text;
+  const fresh = who === 'family' && state.question === text;
   return {
     ...state,
-    target: { id, text, before },
+    ...NO_ANSWER,
+    cleared: null,
+    target: { id, who, text, before },
     panel: 'reply',
-    picks: [],
-    draft: null,
     suggestions: fresh ? state.suggestions : [],
     shown: fresh ? state.shown : [],
     wanted: !fresh,
@@ -236,7 +282,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       const last = state.live.at(-1);
       if (last?.id === id && last.text === text) return state;
       const live = [...state.live.filter((guess) => guess.id !== id), { id, text }];
-      return { ...state, live, previous: null };
+      return { ...state, live };
     }
     case 'heard':
       return refresh({
@@ -248,13 +294,15 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
           { id: nextId(state.lines), who: 'family' as const, text: action.text },
         ].slice(-MAX_LINES),
         problem: null,
-        previous: null,
+        unclear: 0,
       });
     case 'missed':
       return {
         ...settle(state, action.id),
         pending: state.pending - 1,
         problem: action.problem ?? state.problem,
+        // Without a problem, it was sound with no words in it.
+        unclear: action.problem ? state.unclear : state.unclear + 1,
       };
     case 'suggested':
       return {
@@ -267,27 +315,28 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
         problem: null,
       };
     case 'suggestFailed':
-      return { ...state, wanted: false, problem: { message: action.message, fix: 'retry' } };
+      return { ...state, wanted: false, problem: action.problem };
     case 'more':
       return { ...state, wanted: true, more: true };
     case 'retry':
-      return { ...state, wanted: true, problem: null };
+      return { ...state, wanted: needsAnswers(state), problem: null };
     case 'toggle': {
       const { suggestion } = action;
-      const current = parts(state);
-      const picks = includesAnswer(current, suggestion)
-        ? current.filter((pick) => pick.text !== suggestion.text)
-        : [...current, suggestion];
-      return refresh({ ...state, picks, draft: draftFor(picks) });
+      if (state.edited && state.draft) {
+        const text = toggleTyped(state.draft.text, suggestion.text);
+        return turnReducer(state, { type: 'edited', text });
+      }
+      const picks = includesAnswer(state.picks, suggestion)
+        ? state.picks.filter((pick) => pick.text !== suggestion.text)
+        : [...state.picks, suggestion];
+      return refresh({ ...state, picks, draft: draftFor(picks), cleared: null });
     }
-    case 'typed': {
-      const text = action.text.trim();
-      const others = parts(state).filter((pick) => pick.label !== OWN_WORDS);
-      const picks = text ? [...others, ownPick(text)] : others;
-      return refresh({ ...state, picks, draft: draftFor(picks) });
+    case 'clear': {
+      const { picks, draft, edited } = state;
+      return refresh({ ...state, ...NO_ANSWER, cleared: { picks, draft, edited } });
     }
-    case 'clear':
-      return refresh({ ...state, picks: [], draft: null });
+    case 'unclear':
+      return state.cleared ? { ...state, ...state.cleared, cleared: null } : state;
     case 'offer': {
       const last = state.lines.at(-1);
       const busy = state.panel !== 'closed' || state.target !== null || answering(state);
@@ -297,7 +346,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'reply':
       return replyTo(state, action.id);
     case 'show': {
-      const next = { ...state, panel: action.panel, previous: null };
+      const next = { ...state, panel: action.panel };
       if (action.panel !== 'guesses') return next;
       // One tap speaks a guess, so ones for an older line must never be on screen.
       const ready = !state.wanted && state.question === askingAbout(state);
@@ -308,32 +357,27 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       if (hasAnswer(state)) return { ...state, panel: 'closed' };
       return refresh({ ...state, panel: 'closed', target: null });
     case 'unfold':
-      return { ...state, panel: state.target ? 'reply' : 'typing' };
-    case 'newTalk':
-      // Phrases still being turned into text belong to the old talk, and are dropped with it.
-      return {
-        ...START,
-        settled: state.settled,
-        previous: { ...state, pending: 0, live: [], problem: null, previous: null },
-      };
-    case 'undo': {
-      if (!state.previous) return state;
-      // Anything being said now carries on in the old talk.
-      const { pending, live, settled, problem } = state;
-      return { ...state.previous, pending, live, settled, problem };
+      return { ...state, panel: 'reply' };
+    case 'begin':
+      return { ...START, open: true, settled: state.settled, panel: action.panel };
+    case 'end': {
+      // Phrases still being turned into text belong to this talk, and are dropped with it.
+      const over = { ...state, pending: 0, live: [], speaking: null, problem: null, unclear: 0 };
+      const empty = state.lines.length === 0 && !hasAnswer(state);
+      return { ...START, settled: state.settled, previous: empty ? null : over };
     }
+    case 'undo':
+      return state.previous ? { ...state.previous, settled: state.settled } : state;
     case 'forget':
       return { ...state, previous: null };
     case 'composed':
       return { ...state, draft: { text: action.text, tone: sharedTone(state.picks) } };
     case 'edited': {
-      const text = action.text.trim();
-      // The user's own words replace the picks they came from.
-      return refresh({
-        ...state,
-        picks: [],
-        draft: text ? { text, tone: state.draft?.tone ?? 'neutral' } : null,
-      });
+      const { text } = action;
+      if (!text.trim()) return refresh({ ...state, ...NO_ANSWER, cleared: null });
+      // The user's own words replace the picks they came from. Spaces stay, as they're still typing.
+      const tone = state.draft?.tone ?? 'neutral';
+      return { ...refresh({ ...state, picks: [], draft: { text, tone } }), edited: true, cleared: null };
     }
     case 'speak': {
       const { text, from } = action;
@@ -345,12 +389,14 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'spoken': {
       if (!state.speaking?.endsTurn) return refresh({ ...state, speaking: null });
       const { text, answered } = state.speaking;
-      const asked = state.target?.text ?? answered;
+      // Nobody asked anything when the user adds to their own line.
+      const asked = state.target?.who === 'user' ? '' : (state.target?.text ?? answered);
       const question: Line[] = asked ? [{ who: 'family', text: asked }] : [];
       const history = [...state.history, ...question, { who: 'user' as const, text }];
       const heard = state.heard.slice(answered.length).trim();
       const next = {
         ...START,
+        open: state.open,
         pending: state.pending,
         live: state.live,
         settled: state.settled,
@@ -362,13 +408,5 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     }
     case 'silenced':
       return refresh({ ...state, speaking: null, problem: action.problem });
-    case 'problem':
-      return { ...state, problem: action.problem };
-    case 'ended': {
-      // Stopping only pauses a talk. "New talk" is what clears it.
-      const started =
-        state.lines.length > 0 || state.pending || answering(state) || state.panel !== 'closed';
-      return started ? state : { ...START, problem: state.problem, settled: state.settled };
-    }
   }
 }

@@ -1,13 +1,15 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 
 import { useListen } from '@/hooks/use-listen';
 import { useSpeaker } from '@/hooks/use-speaker';
+import { useVoice } from '@/hooks/use-stored';
 import { useTranscriber } from '@/hooks/use-transcriber';
 import { keep } from '@/lib/audio/player';
-import { ApiError, compose, messageOf, suggest, VOICE } from '@/lib/server/api';
+import { ApiError, compose, suggest } from '@/lib/server/api';
 import { HOLD, PHRASES, phraseUrl, type Phrase } from '@/lib/talk/phrases';
 import {
   askingAbout,
+  hasNewTalk,
   joinPicks,
   MAX_ANSWERS,
   START,
@@ -22,29 +24,35 @@ type SpeakAction = Extract<TurnAction, { type: 'speak' }>;
 // Without new talk for this long, an old line is no longer worth interrupting.
 const QUIET_AFTER_MS = 60_000;
 
-// How long "New talk" can be undone, if nobody speaks before then.
-const UNDO_MS = 6000;
+// How long ending a talk can be undone.
+const UNDO_MS = 8000;
+
+function problemOf(error: unknown): Problem {
+  const code = error instanceof ApiError ? error.code : '';
+  if (code === 'offline') return 'offline';
+  return code === 'nothing_new' ? 'nothingNew' : 'failed';
+}
 
 /** Runs the whole conversation: listen, suggest answers, build a sentence, speak it. */
 export function useConversation() {
   const [state, dispatch] = useReducer(turnReducer, START);
-  const { question, shown, wanted, more, picks, draft, previous } = state;
+  const { question, shown, wanted, more, picks, draft, edited, previous, problem } = state;
+  const voice = useVoice();
   const asking = askingAbout(state);
-  const answered = state.target?.text ?? question;
   const context = state.target?.before ?? state.history;
-  const heardAt = useRef(0);
+  // Nobody asked anything when the user starts a topic, so there is nothing to answer.
+  const answered = state.target ? asking : question;
 
   const transcriber = useTranscriber({
     onText: (id, text) => {
       dispatch({ type: 'heard', id, text });
-      heardAt.current = Date.now();
       dispatch({ type: 'offer' });
     },
     onMissed: (id, error) => {
       // Background noise often has no words in it, which isn't worth an error.
       const noise = error instanceof ApiError && error.code === 'no_speech';
-      const message = `${messageOf(error)} Some words were missed.`;
-      dispatch({ type: 'missed', id, problem: noise ? null : { message } });
+      const offline = problemOf(error) === 'offline';
+      dispatch({ type: 'missed', id, problem: noise ? null : offline ? 'offline' : 'missed' });
     },
   });
   const listen = useListen({
@@ -55,41 +63,64 @@ export function useConversation() {
       transcriber.write(id, samples);
     },
   });
-  const speaker = useSpeaker(draft);
+  const speaker = useSpeaker(draft, edited, voice);
+
+  // Changes with everything family says. The room is quiet once it has stayed the same for long, or
+  // while there is nothing new to interrupt.
+  const heardLines = state.lines.filter((line) => line.who === 'family');
+  const lastHeard = `${heardLines.at(-1)?.id ?? 0} ${state.live.at(-1)?.text ?? ''}`;
+  const [quietSince, setQuietSince] = useState('');
+  const quiet = !hasNewTalk(state) || quietSince === lastHeard;
+  useEffect(() => {
+    const timer = setTimeout(() => setQuietSince(lastHeard), QUIET_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [lastHeard]);
 
   useEffect(() => {
     // One that can't be downloaded now is fetched when it's tapped.
-    for (const phrase of PHRASES) keep(phraseUrl(phrase, VOICE)).catch(() => {});
-  }, []);
+    for (const phrase of PHRASES) keep(phraseUrl(phrase, voice)).catch(() => {});
+  }, [voice]);
 
   useEffect(() => {
     if (!wanted || !asking) return;
     const controller = new AbortController();
-    suggest(asking, context, more ? shown : [], controller.signal).then(
+    suggest(asking, context, voice, more ? shown : [], controller.signal).then(
       (found) => {
         const suggestions = found.slice(0, MAX_ANSWERS);
         if (!controller.signal.aborted) dispatch({ type: 'suggested', heard: asking, suggestions });
       },
       (error) => {
         if (controller.signal.aborted) return;
-        dispatch({ type: 'suggestFailed', message: messageOf(error) });
+        dispatch({ type: 'suggestFailed', problem: problemOf(error) });
       }
     );
     return () => controller.abort();
-  }, [wanted, asking, context, more, shown]);
+  }, [wanted, asking, context, voice, more, shown]);
+
+  // The answers that failed without internet come by themselves once it's back.
+  const failedOffline = problem === 'offline';
+  useEffect(() => {
+    if (!failedOffline) return;
+    const retry = () => dispatch({ type: 'retry' });
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [failedOffline]);
 
   const joining = picks.length > 1 && draft === null;
   useEffect(() => {
     if (!joining) return;
     const controller = new AbortController();
     const lines = picks.map((pick) => pick.text);
-    compose(answered, context, lines, controller.signal)
+    const joined = answered
+      ? compose(answered, context, voice, lines, controller.signal)
+      : Promise.resolve(joinPicks(picks));
+    joined
       .catch(() => joinPicks(picks))
       .then((text) => {
         if (!controller.signal.aborted) dispatch({ type: 'composed', text });
       });
     return () => controller.abort();
-  }, [joining, picks, answered, context]);
+  }, [joining, picks, answered, context, voice]);
 
   useEffect(() => {
     if (!previous) return;
@@ -97,28 +128,30 @@ export function useConversation() {
     return () => clearTimeout(timer);
   }, [previous]);
 
-  async function openMic(open: () => Promise<Problem | null>) {
-    const problem = await open();
-    if (problem) dispatch({ type: 'problem', problem });
+  /** Starts a talk. It has to be called from a tap, or the browser won't turn the mic on. */
+  function begin(panel: 'closed' | 'reply') {
+    dispatch({ type: 'begin', panel });
+    listen.start();
   }
 
-  function toggleListening() {
-    if (listen.listening) {
-      listen.stop();
-      dispatch({ type: 'ended' });
-    } else {
-      dispatch({ type: 'problem', problem: null });
-      openMic(listen.start);
-    }
+  /** Also clears an old problem, which would otherwise come back once the mic is on. */
+  function turnOnMic() {
+    dispatch({ type: 'retry' });
+    listen.start();
   }
 
-  /** Leaves this talk behind and listens for the next one. */
-  function newTalk() {
+  /** Leaves this talk, with a moment to come back to it. */
+  function end() {
+    speaker.stop();
     listen.cut();
+    listen.stop();
     transcriber.drop();
-    dispatch({ type: 'newTalk' });
-    // Does nothing if the mic is already on.
-    openMic(listen.start);
+    dispatch({ type: 'end' });
+  }
+
+  function undoEnd() {
+    dispatch({ type: 'undo' });
+    listen.start();
   }
 
   /** Turns the mic off while the phone talks, so it doesn't hear itself, then back on. */
@@ -132,47 +165,50 @@ export function useConversation() {
       // Something they asked while it was playing.
       dispatch({ type: 'offer' });
     } catch (error) {
-      dispatch({ type: 'silenced', problem: { message: messageOf(error) } });
+      dispatch({ type: 'silenced', problem: problemOf(error) });
     }
-    openMic(listen.resume);
+    listen.resume();
   }
 
-  /** Speaks a line straight away. A `hold` line only keeps the user's place in the talk. */
-  function speakNow(line: Draft, from: 'draft' | 'hold') {
-    say({ type: 'speak', text: line.text, from }, () => speaker.speakDraft(line));
+  /** Speaks a line straight away. */
+  function speakNow(line: Draft) {
+    const text = line.text.trim();
+    say({ type: 'speak', text, from: 'draft' }, () => speaker.speakDraft(line));
   }
 
   function speak() {
     // The same object, since that's how the speaker finds the clip it already fetched.
-    if (draft) speakNow(draft, 'draft');
+    if (draft) speakNow(draft);
   }
 
-  /** Asks for a moment and offers things to say. In a quiet room, it goes straight to typing. */
+  /** Asks for a moment and offers things to say. In a quiet room, it's a new topic instead. */
   function interrupt() {
-    const talking = state.heard !== '' && Date.now() - heardAt.current < QUIET_AFTER_MS;
-    dispatch({ type: 'show', panel: talking ? 'guesses' : 'typing' });
-    if (talking) speakPhrase(HOLD);
+    dispatch({ type: 'show', panel: quiet ? 'reply' : 'guesses' });
+    if (!quiet) speakPhrase(HOLD);
   }
 
   function speakPhrase(phrase: Phrase) {
     const from = phrase.answers ? 'answer' : 'hold';
-    say({ type: 'speak', text: phrase.text[VOICE], from }, () =>
-      speaker.play(phraseUrl(phrase, VOICE))
+    say({ type: 'speak', text: phrase.text[voice], from }, () =>
+      speaker.play(phraseUrl(phrase, voice))
     );
   }
 
   function stopSpeaking() {
     speaker.stop();
     dispatch({ type: 'silenced', problem: null });
-    openMic(listen.resume);
+    listen.resume();
   }
 
   return {
     state,
     joining,
-    listening: listen.listening,
-    toggleListening,
-    newTalk,
+    quiet,
+    mic: listen.mic,
+    turnOnMic,
+    begin,
+    end,
+    undoEnd,
     dispatch,
     interrupt,
     speakNow,

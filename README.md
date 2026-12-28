@@ -25,9 +25,11 @@ flowchart LR
 
 - **Mix answers:** pick "Haan khaaya" and "Chai nahi", and it says one natural sentence covering both.
 - **Reply to any line:** a question opens a reply by itself. Tapping any other line replies to that one, while the talk keeps running above.
-- **Join in:** the hand button says a saved "Ek minute", then offers lines that are spoken at one tap.
+- **Join in:** the "Ek minute" button says just that, from a saved clip, then offers lines that are spoken at one tap.
 - **Quick replies:** Haan, Nahi and Ek minute are saved clips that need no internet. On the web, Haan and Nahi show up when answers can't be fetched.
-- **New talk:** one tap clears the screen and the earlier lines, so the next person starts fresh. It can be undone for a few seconds. Web only for now.
+- **Say more:** after speaking, one tap adds a second sentence to your own. Web only for now.
+- **Your voice:** choose a female or male voice at the start, and the replies use the right grammar. Web only for now.
+- **New talk:** End goes back to the home screen, so the next talk starts fresh. It can be undone for a few seconds. Web only for now.
 - **Type instead:** any Hindi or Hinglish line can be typed and spoken.
 - **Tone:** each answer carries one, such as warm, joking, tired or annoyed, and the voice follows it.
 

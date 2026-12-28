@@ -6,7 +6,9 @@ import { LiveWords } from '@/lib/server/live';
 import { askForMic, closeMic, SAMPLE_RATE, startMic } from '@/lib/audio/mic';
 import { loudness, PauseDetector } from '@/lib/audio/pause-detector';
 import type { Samples } from '@/lib/audio/pcm';
-import type { Problem } from '@/lib/talk/turn';
+
+/** `waiting` while the mic is starting, or while the phone speaks. `blocked` if it isn't allowed. */
+export type Mic = 'off' | 'blocked' | 'waiting' | 'on';
 
 type Heard = {
   /** The words so far of the phrase being said. Empty if it was only a noise. */
@@ -19,7 +21,8 @@ type Heard = {
 
 /** Keeps the mic on, and reports what is said. `onWords` must not change between renders. */
 export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
-  const [listening, setListening] = useState(false);
+  const [mic, setMic] = useState<Mic>('off');
+  const listening = mic === 'on';
   const [detector] = useState(() => new PauseDetector());
   const [live] = useState(() => new LiveWords(onWords));
   const phraseId = useRef(0);
@@ -53,19 +56,21 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     else onWords(phraseId.current, '');
   }
 
-  /** Resolves with a problem if the mic couldn't start. */
-  async function start(): Promise<Problem | null> {
-    if (active.current) return null;
+  async function start() {
+    if (active.current) return;
     active.current = true;
+    setMic('waiting');
     // Connects while the person speaks. The connection from page load may have closed.
     wakeServer();
     live.open();
     try {
-      const message = await askForMic();
-      if (message) {
+      if (!(await askForMic())) {
+        // Stopped while the browser was asking.
+        if (!active.current) return;
         active.current = false;
         live.close();
-        return { message };
+        setMic('blocked');
+        return;
       }
       detector.reset();
       bars.flatten();
@@ -74,16 +79,15 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
       if (!active.current) {
         closeMic();
         bars.rest();
-        return null;
+        return;
       }
-      setListening(true);
-      return null;
+      setMic('on');
     } catch {
       active.current = false;
       closeMic();
       live.close();
       bars.rest();
-      return { message: "Couldn't start the mic. Please try again." };
+      setMic('off');
     }
   }
 
@@ -97,7 +101,9 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
   }
 
   function stop() {
+    paused.current = false;
     turnOff();
+    setMic('off');
     live.close();
   }
 
@@ -105,7 +111,6 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     if (!active.current) return;
     active.current = false;
     closeMic();
-    setListening(false);
     bars.rest();
     if (detector.talking) finish(detector.flush());
   }
@@ -118,18 +123,16 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     // One line can replace another while the mic is already off, or still coming back on.
     paused.current ||= active.current;
     turnOff();
+    if (paused.current) setMic('waiting');
   }
 
-  async function resume(): Promise<Problem | null> {
-    if (!paused.current) return null;
+  function resume() {
+    if (!paused.current) return;
     paused.current = false;
-    return start();
+    start();
   }
 
-  const leave = useEffectEvent(() => {
-    paused.current = false;
-    stop();
-  });
+  const leave = useEffectEvent(() => stop());
   useEffect(() => {
     const onChange = () => {
       if (document.hidden) leave();
@@ -147,5 +150,5 @@ export function useListen({ onWords, onQuiet, onPhrase }: Heard) {
     };
   }, [listening]);
 
-  return { listening, start, stop, cut, pause, resume };
+  return { mic, start, stop, cut, pause, resume };
 }
