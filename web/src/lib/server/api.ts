@@ -6,7 +6,7 @@ const API_URL = '/api';
 
 export type Voice = 'male' | 'female';
 export type Model = 'pro' | 'flash';
-export type Tone = 'neutral' | 'warm' | 'joking' | 'tired' | 'annoyed';
+export type Tone = 'neutral' | 'warm' | 'joking' | 'tired' | 'annoyed' | 'sad' | 'urgent';
 export type Line = { who: 'family' | 'user'; text: string };
 export type Suggestion = { label: string; text: string; tone: Tone };
 
@@ -96,17 +96,36 @@ export function wakeServer() {
     .catch(() => {});
 }
 
-/** Fetches a spoken line, kept in memory. */
+/** A line to speak, and what's known about how it should sound. */
+export type Spoken = {
+  text: string;
+  /** What the user chose. Null lets the server work it out. */
+  mood: Tone | null;
+  /** The answers' own tone, used if the server can't work it out. */
+  tone: Tone;
+  /** What the line answers, which the mood depends on. */
+  heard: string;
+};
+
+/** Fetches a spoken line, kept in memory, and the mood it was given. */
 export async function fetchSpeech(
-  text: string,
-  tone: Tone,
+  { text, mood, tone, heard }: Spoken,
   voice: Voice,
   model: Model,
   signal?: AbortSignal
-): Promise<Blob> {
-  const mood = tone === 'neutral' ? null : tone;
-  const response = await postJson('/speak', { text, mood, voice, model }, signal);
-  return response.blob();
+): Promise<{ clip: Blob; mood: Tone }> {
+  const orNull = (value: Tone) => (value === 'neutral' ? null : value);
+  const body = {
+    text: text.trim(),
+    mood: mood === null ? 'auto' : orNull(mood),
+    guess: orNull(tone),
+    heard: heard.slice(-MAX_LINE),
+    voice,
+    model,
+  };
+  const response = await postJson('/speak', body, signal);
+  const given = (response.headers.get('X-Mood') ?? mood ?? tone) as Tone;
+  return { clip: await response.blob(), mood: given };
 }
 
 // Later phrases wait for earlier ones, so a stuck upload must not hold up the talk.

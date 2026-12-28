@@ -8,6 +8,7 @@ import { useSpeaker } from '@/hooks/use-speaker';
 import { saveProfile, useWords } from '@/hooks/use-stored';
 import type { Voice } from '@/lib/server/api';
 import type { Gender, Profile } from '@/lib/profile/profile';
+import type { Draft } from '@/lib/talk/turn';
 
 type GenderStepProps = { profile: Profile; onBack: () => void; onNext: () => void };
 
@@ -22,7 +23,8 @@ export function GenderStep({ profile, onBack, onNext }: GenderStepProps) {
 
   function hear(as: Voice) {
     setFailed(false);
-    speaker.speakDraft({ text: sample, tone: 'neutral' }, as).catch(() => setFailed(true));
+    const line: Draft = { text: sample, mood: 'neutral', tone: 'neutral', heard: '' };
+    speaker.speakDraft(line, as).catch(() => setFailed(true));
   }
 
   function choose(choice: Gender, as: Voice | null) {

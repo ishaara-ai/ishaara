@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 
+import { MoodChip, MoodList } from '@/components/reply/mood';
 import { SentenceBox } from '@/components/reply/sentence-box';
 import { Button, keepKeyboard } from '@/components/ui/button';
 import { WaveIcon } from '@/components/ui/icons';
@@ -17,13 +18,15 @@ const CHIP =
  * topic. Nothing is heard until "Speak it" is tapped.
  */
 export function ReplySheet({ conversation }: { conversation: Conversation }) {
-  const { state, joining, dispatch, speak, speakPhrase } = conversation;
+  const { state, joining, detected, dispatch, speak, speakPhrase } = conversation;
   const { target, picks, draft, wanted } = state;
   const words = useWords();
   const language = useProfile()?.language ?? 'en';
   const box = useRef<HTMLTextAreaElement>(null);
   // True while a keyboard covers the lower part of the screen.
   const [typing, setTyping] = useState(false);
+  // True while the moods stand in place of the answers.
+  const [choosing, setChoosing] = useState(false);
 
   const answers = target ? state.suggestions : openersIn(language);
   const loading = target !== null && wanted && answers.length === 0;
@@ -47,7 +50,17 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
         onFold={fold}
       />
 
-      {!typing && (
+      {!typing && choosing && (
+        <MoodList
+          mood={state.mood}
+          onChoose={(mood) => {
+            dispatch({ type: 'mood', mood });
+            setChoosing(false);
+          }}
+        />
+      )}
+
+      {!typing && !choosing && (
         <div aria-busy={loading} className="grid shrink-0 grid-cols-2 gap-2.5 short:gap-2">
           {answers.map((item) => {
             const picked = isPicked(state, item);
@@ -85,6 +98,14 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
               </Button>
             ))}
         </div>
+      )}
+
+      {!typing && (
+        <MoodChip
+          mood={state.mood ?? detected}
+          open={choosing}
+          onToggle={() => setChoosing(!choosing)}
+        />
       )}
 
       <div className="flex shrink-0 gap-3">

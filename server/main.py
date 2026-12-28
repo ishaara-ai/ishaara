@@ -1,7 +1,8 @@
 """The app and its routes. The work behind them is in the other modules."""
 
+import asyncio
 import base64
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 from sarvamai import AsyncSarvamAI
 from starlette.formparsers import MultiPartParser
 
+import moods
 import replies
 import speech
 from listen import router as listen_router
@@ -55,7 +57,11 @@ class ComposeRequest(Turn):
 
 class SpeakRequest(BaseModel):
     text: str
-    mood: speech.Mood | None = None
+    # "auto" works it out from the line and what it answers. None is neutral, as the Android app sends.
+    mood: speech.Mood | Literal["auto"] | None = None
+    heard: str = Field(default="", max_length=2000)
+    # Used if working it out fails.
+    guess: speech.Mood | None = None
     voice: speech.Voice
     model: speech.Model
 
@@ -108,10 +114,23 @@ async def compose(
 
 @app.post("/speak")
 async def speak(body: SpeakRequest, sarvam: AsyncSarvamAI = Depends(get_sarvam)) -> Response:
-    line = await speech.line_to_speak(sarvam, body.text, body.mood, body.model)
+    words = speech.words_to_speak(body.text)
+    rewrite = speech.to_devanagari(sarvam, words)
+    if body.mood != "auto":
+        line, mood = await rewrite, body.mood
+    elif body.model == "flash":
+        # Flash can't show a mood, and only plays when time is short.
+        line, mood = await rewrite, body.guess
+    else:
+        detect = moods.detect(sarvam, words, body.heard, body.guess)
+        line, mood = await asyncio.gather(rewrite, detect)
+    line = speech.with_mood(line, mood, body.model)
     result, headers = await call_sarvam(
-        f"speak_{body.model}", speech.synthesize(sarvam, line, body.voice, body.model)
+        f"speak_{body.model}",
+        speech.synthesize(sarvam, line, body.voice, body.model, mood),
     )
     if not result.audios:
         raise AppError("upstream_failed")
+    # Lets the app show the mood that was worked out.
+    headers["X-Mood"] = mood or "neutral"
     return Response(base64.b64decode(result.audios[0]), media_type="audio/mpeg", headers=headers)
