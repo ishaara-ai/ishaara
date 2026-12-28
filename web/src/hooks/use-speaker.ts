@@ -28,12 +28,19 @@ function prepare(draft: Draft, voice: Voice, model: Model): Prepared {
 // Fetching at every letter would be a request for each one.
 const TYPING_MS = 700;
 
+// Flash can't show a mood, so Pro gets this long to arrive first. It usually needs less.
+const MOOD_WAIT_MS = 1000;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /**
  * Plays lines, and only when asked to. The Pro clip for `draft` is fetched ahead, silently. While
  * it's being typed, that waits for a break.
  */
 export function useSpeaker(draft: Draft | null, typed: boolean, voice: Voice) {
   const prepared = useRef<Prepared | null>(null);
+  // The last sentence seen, to tell typing from only a new mood.
+  const lastText = useRef('');
   // Ends the current playback. The first argument says whether it reached the end.
   const finish = useRef<((played: boolean, error?: Error) => void) | null>(null);
   // Goes up with every line and every stop, so an older line knows it's no longer wanted.
@@ -43,7 +50,9 @@ export function useSpeaker(draft: Draft | null, typed: boolean, voice: Voice) {
     if (!draft) return;
     let next: Prepared | null = null;
     const fetchAhead = () => (prepared.current = next = prepare(draft, voice, 'pro'));
-    const timer = typed ? setTimeout(fetchAhead, TYPING_MS) : void fetchAhead();
+    const typing = typed && draft.text !== lastText.current;
+    lastText.current = draft.text;
+    const timer = typing ? setTimeout(fetchAhead, TYPING_MS) : void fetchAhead();
     return () => {
       clearTimeout(timer);
       if (prepared.current === next) prepared.current = null;
@@ -84,9 +93,13 @@ export function useSpeaker(draft: Draft | null, typed: boolean, voice: Voice) {
       let url = pro.ready;
       if (!url) {
         prime();
-        // Pro is slow or down, so play whichever voice arrives first.
+        // Pro is slow or down, so play whichever voice arrives first. A mood waits a little for Pro.
         const backup = (flash = prepare(line, as, 'flash'));
-        url = await Promise.any([pro.url, backup.url]).catch(() => backup.url);
+        const held =
+          line.tone === 'neutral' ? backup.url : wait(MOOD_WAIT_MS).then(() => backup.url);
+        // If both fail, the backup's own error says why.
+        const first = Promise.any([pro.url.catch(() => backup.url), held]);
+        url = await first.catch(() => backup.url);
       }
       return mine === run.current && (await playNow(url));
     } catch (error) {

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 
+import { MoodRow } from '@/components/reply/mood-row';
 import { SentenceBox } from '@/components/reply/sentence-box';
 import { Button, keepKeyboard } from '@/components/ui/button';
 import { WaveIcon } from '@/components/ui/icons';
@@ -7,7 +8,7 @@ import { Sheet } from '@/components/ui/sheet';
 import type { Conversation } from '@/hooks/use-conversation';
 import { useProfile, useWords } from '@/hooks/use-stored';
 import { openersIn, PHRASES } from '@/lib/talk/phrases';
-import { hasAnswer, isPicked, joinPicks, MAX_ANSWERS, type TurnState } from '@/lib/talk/turn';
+import { hasAnswer, isPicked, joinPicks, MAX_ANSWERS, toneOf, type TurnState } from '@/lib/talk/turn';
 
 const CHIP =
   'min-h-14 rounded-full px-2 text-[22px] short:min-h-12.5 short:text-xl short:nth-[n+5]:hidden';
@@ -85,6 +86,10 @@ export function ReplySheet({ conversation }: { conversation: Conversation }) {
               </Button>
             ))}
         </div>
+      )}
+
+      {!typing && (
+        <MoodRow tone={toneOf(state)} onChoose={(mood) => dispatch({ type: 'mood', mood })} />
       )}
 
       <div className="flex shrink-0 gap-3">

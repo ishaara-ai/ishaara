@@ -36,7 +36,12 @@ Give 4 to 6 answers the user might want to give to the last thing family said. C
 If family only told the user something, offer reactions and short questions about it.
 label: 1 or 2 words for a button. It must say what the answer means.
 text: the label as one full, natural sentence of 3 to 10 words. It says what the label says and nothing more: no extra reason, excuse or plan.
-tone: how it should sound. Use neutral unless another tone clearly fits."""
+tone: how the user would say that answer to family. Choose it from what the answer means:
+warm for agreeing gladly, thanking, caring, praising or comforting
+joking for teasing or a playful answer
+tired for pain, poor sleep, low energy or wanting rest
+annoyed for firmly refusing something family keeps pushing
+neutral for plain facts, questions that only ask for information, and anything about medicines, tests or a doctor."""
 
 COMPOSE = """
 The user picked several short answers. Join them into one natural reply of at most 2 short sentences.

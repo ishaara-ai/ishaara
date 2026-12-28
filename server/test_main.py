@@ -114,7 +114,7 @@ def test_speak_returns_audio(sarvam):
     [
         ("warm", "pro", "<happy>खा लिया"),
         ("joking", "pro", "<happy>[LAUGH] खा लिया"),
-        ("tired", "pro", "[SIGH] खा लिया"),
+        ("tired", "pro", "<sad>[SIGH] खा लिया"),
         ("annoyed", "pro", "<angry>खा लिया"),
         (None, "pro", "खा लिया"),
         ("annoyed", "flash", "खा लिया"),
@@ -123,6 +123,15 @@ def test_speak_returns_audio(sarvam):
 def test_mood_tags(sarvam, mood, model, expected):
     speak(mood=mood, model=model)
     assert sarvam.calls[0]["text"] == expected
+
+
+@pytest.mark.parametrize(
+    ("mood", "model", "pace"),
+    [("tired", "flash", 0.85), ("tired", "pro", None), ("warm", "flash", None)],
+)
+def test_only_a_tired_flash_line_is_slower(sarvam, mood, model, pace):
+    speak(mood=mood, model=model)
+    assert sarvam.calls[0].get("pace") == pace
 
 
 @pytest.mark.parametrize("model", ["pro", "flash"])

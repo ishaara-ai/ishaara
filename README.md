@@ -31,7 +31,7 @@ flowchart LR
 - **Your voice:** choose a female or male voice at the start, and the replies use the right grammar. Web only for now.
 - **New talk:** End goes back to the home screen, so the next talk starts fresh. It can be undone for a few seconds. Web only for now.
 - **Type instead:** any Hindi or Hinglish line can be typed and spoken.
-- **Tone:** each answer carries one, such as warm, joking, tired or annoyed, and the voice follows it.
+- **Tone:** each answer can carry one: warm, joking, tired or annoyed. The voice follows it, and on the web the user can change it before speaking.
 
 ## What works today
 
@@ -58,7 +58,7 @@ Most of these were repeats of one test question, so treat them as a first look. 
 
 ## Engineering worth a look
 
-- **The voice is ready before the tap.** Bulbul v4 Pro has more emotion but can be slow. As soon as there's a sentence, its Pro clip is fetched silently. If it isn't ready when the user taps Speak, Flash is requested too and whichever arrives first plays. See [`use-speaker.ts`](web/src/hooks/use-speaker.ts).
+- **The voice is ready before the tap.** Bulbul v4 Pro has more emotion but can be slow. As soon as there's a sentence, its Pro clip is fetched silently. If it isn't ready when the user taps Speak, Flash is requested too and whichever arrives first plays. Flash can't show a mood, so on the web a line with one gives Pro up to a second first. See [`use-speaker.ts`](web/src/hooks/use-speaker.ts).
 - **It must never change what someone meant.** Losing one "nahi" flips a sentence. When Hinglish is rewritten in Devanagari for the voice, the server compares word counts and speaks the original if they differ. Picked questions are added word for word. See [`speech.py`](server/speech.py) and [`replies.py`](server/replies.py).
 - **Buttons don't move under a finger.** New speech refreshes the suggestions, but they hold still once the user starts choosing. Anything said while a reply plays belongs to the next turn. One tested reducer holds these rules: [`turn.ts`](web/src/lib/talk/turn.ts).
 - **It finds pauses on the device.** Live audio is cut into phrases by comparing speech with the noise level of the room, so the mic can stay on through a conversation. See [`pause-detector.ts`](web/src/lib/audio/pause-detector.ts).

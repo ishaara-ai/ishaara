@@ -17,9 +17,11 @@ MODELS = {"pro": "bulbul:v4-pro", "flash": "bulbul:v4-flash"}
 MOOD_TAGS = {
     "warm": "<happy>",
     "joking": "<happy>[LAUGH] ",
-    "tired": "[SIGH] ",
+    "tired": "<sad>[SIGH] ",
     "annoyed": "<angry>",
 }
+# Flash has no tags. A slower pace is the one change to its voice that could be measured.
+FLASH_PACE = {"tired": 0.85}
 TAG = re.compile(r"<[A-Za-z_ ]+>|\[[A-Za-z_ ]+\]")
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 
@@ -61,8 +63,11 @@ async def line_to_speak(sarvam: AsyncSarvamAI, text: str, mood: Mood | None, mod
     return line
 
 
-def synthesize(sarvam: AsyncSarvamAI, text: str, voice: Voice, model: Model):
+def synthesize(
+    sarvam: AsyncSarvamAI, text: str, voice: Voice, model: Model, mood: Mood | None = None
+):
     """The saved phrases use this too, so they sound like live replies."""
+    pace = {"pace": FLASH_PACE[mood]} if model == "flash" and mood in FLASH_PACE else {}
     return sarvam.text_to_speech.convert(
         text=text,
         language_code="hi-IN",
@@ -70,4 +75,5 @@ def synthesize(sarvam: AsyncSarvamAI, text: str, voice: Voice, model: Model):
         model=MODELS[model],
         output_audio_codec="mp3",
         request_options=PRO_OPTIONS if model == "pro" else FAST_OPTIONS,
+        **pace,
     )

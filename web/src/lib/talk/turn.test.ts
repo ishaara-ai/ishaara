@@ -12,6 +12,7 @@ import {
   lastOwnLine,
   needsAnswers,
   START,
+  toneOf,
   turnReducer,
   type TurnAction,
   type TurnState,
@@ -48,8 +49,42 @@ test('one pick is ready at once, and two wait to be joined', () => {
   const two = run([toggle(late)], one);
   assert.equal(two.draft, null);
   const joined = run([{ type: 'composed', text: 'Aaunga, par late.' }], two);
-  assert.deepEqual(joined.draft, { text: 'Aaunga, par late.', tone: 'neutral' });
+  assert.deepEqual(joined.draft, { text: 'Aaunga, par late.', tone: 'warm' });
   assert.deepEqual(run([toggle(late)], joined).draft, { text: yes.text, tone: 'warm' });
+});
+
+test('joined answers keep their only mood, and none when moods differ', () => {
+  const no: Suggestion = { label: 'Nahi', text: 'Nahi aaunga.', tone: 'annoyed' };
+  const composed: TurnAction = { type: 'composed', text: 'Joined.' };
+  assert.equal(run([toggle(late), toggle(yes), composed], asked).draft?.tone, 'warm');
+  assert.equal(run([toggle(yes), toggle(no), composed], asked).draft?.tone, 'neutral');
+  assert.equal(run([toggle(late), toggle(when), composed], asked).draft?.tone, 'neutral');
+});
+
+test('a chosen mood wins over the answers, and lasts for one sentence', () => {
+  const tired: TurnAction = { type: 'mood', mood: 'tired' };
+  const picked = run([toggle(yes), tired], asked);
+  assert.deepEqual(picked.draft, { text: yes.text, tone: 'tired' });
+  const joined = run([toggle(late), { type: 'composed', text: 'Joined.' }], picked);
+  assert.equal(joined.draft?.tone, 'tired');
+  assert.equal(run([{ type: 'edited', text: 'Mera jawab' }], joined).draft?.tone, 'tired');
+  const cleared = run([{ type: 'clear' }], picked);
+  assert.equal(toneOf(cleared), 'neutral');
+  assert.equal(run([{ type: 'unclear' }], cleared).draft?.tone, 'tired');
+  const said = run([{ type: 'speak', text: yes.text, from: 'draft' }, { type: 'spoken' }], picked);
+  assert.equal(said.mood, null);
+});
+
+test('a mood can be chosen first, and folding an empty sheet forgets it', () => {
+  const first = run([{ type: 'mood', mood: 'joking' }], asked);
+  assert.equal(first.draft, null);
+  assert.equal(run([{ type: 'edited', text: 'Arre' }], first).draft?.tone, 'joking');
+  assert.equal(run([{ type: 'fold' }], first).mood, null);
+});
+
+test('choosing the mood it already has keeps the fetched clip', () => {
+  const picked = run([toggle(yes)], asked);
+  assert.equal(run([{ type: 'mood', mood: 'warm' }], picked).draft, picked.draft);
 });
 
 test('suggestions hold still while answering, then catch up', () => {

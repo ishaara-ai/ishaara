@@ -110,7 +110,8 @@ async def compose(
 async def speak(body: SpeakRequest, sarvam: AsyncSarvamAI = Depends(get_sarvam)) -> Response:
     line = await speech.line_to_speak(sarvam, body.text, body.mood, body.model)
     result, headers = await call_sarvam(
-        f"speak_{body.model}", speech.synthesize(sarvam, line, body.voice, body.model)
+        f"speak_{body.model}",
+        speech.synthesize(sarvam, line, body.voice, body.model, body.mood),
     )
     if not result.audios:
         raise AppError("upstream_failed")

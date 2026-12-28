@@ -95,7 +95,7 @@ The server keeps nothing between requests. The Sarvam key exists only in the ser
 | `text` | string | 500 characters at most. If it has no Devanagari, the server converts it first |
 | `mood` | one of the 4 moods, or `null` | `null` for a neutral line |
 | `voice` | `male` or `female` | The server maps this to a Sarvam voice ID |
-| `model` | `pro` or `flash` | The server adds mood tags for Pro and removes all tags for Flash |
+| `model` | `pro` or `flash` | The server adds mood tags for Pro and removes all tags for Flash. A tired line is slower on Flash |
 
 It returns MP3 bytes. Pro and Flash both support MP3.
 
@@ -130,7 +130,8 @@ listening → (pause) → captions and answers → pick → Speak → speaking �
 - The phone finds the pauses itself: 0.8 seconds of quiet ends a phrase. The phrase is sent to `/transcribe`, and the mic stays on. The web app sends it after 0.3 seconds, and drops the result if they go on talking.
 - Each phrase is added to the captions, and the answers refresh. They hold still once the user has picked one.
 - One pick is ready at once. Several are joined by `/compose`. **Change it** or **Type** replaces them with the user's own words.
-- As soon as there is a sentence, the app fetches its Pro clip without playing it. If it isn't ready at the tap, it also asks for Flash and plays whichever arrives first.
+- As soon as there is a sentence, the app fetches its Pro clip without playing it. If it isn't ready at the tap, it also asks for Flash and plays whichever arrives first. On the web, a line with a mood gives Pro 1 second before Flash may play, since Flash can't show moods.
+- On the web, a row under the answers shows the sentence's mood and lets the user change it. Their choice wins over the answers' own tones and lasts for one sentence. Joined answers keep a mood if only one is among them.
 - The mic is off while the phone speaks, then comes back on by itself if it was on before.
 - **Haan**, **Nahi** and **Ek minute** are saved in the app and speak as soon as they're tapped.
 - In the web app, stopping only pauses the talk. **New talk** clears the lines, the history and any unfinished reply, then listens. It can be undone for 6 seconds, or until someone speaks.

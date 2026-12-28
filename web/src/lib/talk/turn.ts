@@ -20,7 +20,7 @@ type Target = {
 type Panel = 'closed' | 'reply' | 'guesses';
 
 /** An answer being written. */
-type Answer = Pick<TurnState, 'picks' | 'draft' | 'edited'>;
+type Answer = Pick<TurnState, 'picks' | 'draft' | 'edited' | 'mood'>;
 
 /** The line being spoken now. */
 type Speaking = {
@@ -59,6 +59,8 @@ export type TurnState = {
   draft: Draft | null;
   /** True once the user has typed in the sentence. From then on nothing rewrites it. */
   edited: boolean;
+  /** How the user wants it said. Null until they choose, so the answers' own tone is used. */
+  mood: Tone | null;
   /** The answer that Clear removed, while it can still be brought back. */
   cleared: Answer | null;
   speaking: Speaking | null;
@@ -86,6 +88,7 @@ export type TurnAction =
   | { type: 'toggle'; suggestion: Suggestion }
   | { type: 'composed'; text: string }
   | { type: 'edited'; text: string }
+  | { type: 'mood'; mood: Tone }
   | { type: 'clear' }
   | { type: 'unclear' }
   | { type: 'offer' }
@@ -101,7 +104,7 @@ export type TurnAction =
   | { type: 'spoken' }
   | { type: 'silenced'; problem: Problem | null };
 
-const NO_ANSWER: Answer = { picks: [], draft: null, edited: false };
+const NO_ANSWER: Answer = { picks: [], draft: null, edited: false, mood: null };
 
 export const START: TurnState = {
   ...NO_ANSWER,
@@ -261,13 +264,19 @@ function settle(state: TurnState, id: number): TurnState {
   return { ...state, live, settled: Math.max(state.settled, id) };
 }
 
-function draftFor(picks: Suggestion[]): Draft | null {
-  return picks.length === 1 ? { text: picks[0].text, tone: picks[0].tone } : null;
+/** The tone for joined answers: the only mood among them, or neutral when moods differ. */
+function sharedTone(picks: Suggestion[]): Tone {
+  const moods = new Set(picks.map((pick) => pick.tone).filter((tone) => tone !== 'neutral'));
+  return moods.size === 1 ? [...moods][0] : 'neutral';
 }
 
-/** The tone for joined answers: their shared one, or neutral when they differ. */
-function sharedTone(picks: Suggestion[]): Tone {
-  return picks.every((pick) => pick.tone === picks[0].tone) ? picks[0].tone : 'neutral';
+/** How the sentence will sound. What the user chose always wins. */
+export function toneOf({ mood, draft, picks }: Answer): Tone {
+  return mood ?? draft?.tone ?? sharedTone(picks);
+}
+
+function draftFor(picks: Suggestion[], mood: Tone | null): Draft | null {
+  return picks.length === 1 ? { text: picks[0].text, tone: mood ?? picks[0].tone } : null;
 }
 
 export function turnReducer(state: TurnState, action: TurnAction): TurnState {
@@ -329,11 +338,11 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
       const picks = includesAnswer(state.picks, suggestion)
         ? state.picks.filter((pick) => pick.text !== suggestion.text)
         : [...state.picks, suggestion];
-      return refresh({ ...state, picks, draft: draftFor(picks), cleared: null });
+      return refresh({ ...state, picks, draft: draftFor(picks, state.mood), cleared: null });
     }
     case 'clear': {
-      const { picks, draft, edited } = state;
-      return refresh({ ...state, ...NO_ANSWER, cleared: { picks, draft, edited } });
+      const { picks, draft, edited, mood } = state;
+      return refresh({ ...state, ...NO_ANSWER, cleared: { picks, draft, edited, mood } });
     }
     case 'unclear':
       return state.cleared ? { ...state, ...state.cleared, cleared: null } : state;
@@ -355,7 +364,7 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'fold':
       // An answer that was started is kept. Otherwise there is nothing to come back to.
       if (hasAnswer(state)) return { ...state, panel: 'closed' };
-      return refresh({ ...state, panel: 'closed', target: null });
+      return refresh({ ...state, panel: 'closed', target: null, mood: null });
     case 'unfold':
       return { ...state, panel: 'reply' };
     case 'begin':
@@ -371,13 +380,22 @@ export function turnReducer(state: TurnState, action: TurnAction): TurnState {
     case 'forget':
       return { ...state, previous: null };
     case 'composed':
-      return { ...state, draft: { text: action.text, tone: sharedTone(state.picks) } };
+      return { ...state, draft: { text: action.text, tone: state.mood ?? sharedTone(state.picks) } };
     case 'edited': {
       const { text } = action;
-      if (!text.trim()) return refresh({ ...state, ...NO_ANSWER, cleared: null });
+      if (!text.trim()) {
+        return refresh({ ...state, ...NO_ANSWER, mood: state.mood, cleared: null });
+      }
       // The user's own words replace the picks they came from. Spaces stay, as they're still typing.
-      const tone = state.draft?.tone ?? 'neutral';
+      const tone = toneOf(state);
       return { ...refresh({ ...state, picks: [], draft: { text, tone } }), edited: true, cleared: null };
+    }
+    case 'mood': {
+      const { mood } = action;
+      const { draft } = state;
+      // The same draft keeps the clip that was already fetched for it.
+      const same = !draft || draft.tone === mood;
+      return { ...state, mood, draft: same ? draft : { ...draft, tone: mood } };
     }
     case 'speak': {
       const { text, from } = action;
