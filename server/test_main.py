@@ -210,6 +210,7 @@ def test_transcribe(sarvam):
     response = send_clip()
     assert response.json() == {"heard": "पापा, खाना खा लिया?"}
     assert sarvam.calls[0]["mode"] == "codemix"
+    assert sarvam.calls[0]["language_code"] == "unknown"
 
 
 def test_no_speech(sarvam):

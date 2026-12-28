@@ -18,7 +18,11 @@ load_dotenv()
 
 CHAT_MODEL = "sarvam-105b-conversations"
 # Live words and the final text must come from the same model.
-SPEECH_TO_TEXT = {"model": "saaras:v4", "mode": "codemix", "language_code": "hi-IN"}
+SPEECH_TO_TEXT = {"model": "saaras:v4", "mode": "codemix"}
+# Families switch languages, and Bengali heard as Hindi comes out garbled, so Sarvam works out the
+# language of each phrase. Its two services have different words for that.
+ANY_LANGUAGE = "unknown"
+ANY_LANGUAGE_LIVE = "auto"
 
 # Pro can take over a minute. No SDK retries: they would hide rate limits and
 # spend credits on a reply the user has already given up on.

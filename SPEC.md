@@ -35,7 +35,7 @@ The PRD says what we're building and why. This says how, in what order, and how 
 | App state | One `useReducer` for the turn |
 | Backend | Python, FastAPI, `uv`, stateless |
 | Sarvam SDK | `sarvamai==0.1.54a1`, pinned exactly |
-| Speech to text | `saaras:v4`, `codemix` mode, `hi-IN` |
+| Speech to text | `saaras:v4`, `codemix` mode, language detected for each phrase |
 | Replies | `sarvam-105b-conversations`, strict JSON schema |
 | Voice | `bulbul:v4-pro`, with `bulbul:v4-flash` as backup |
 | Hosting | Vercel, Python 3.13, functions in Mumbai (`bom1`) |

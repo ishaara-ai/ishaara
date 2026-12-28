@@ -346,6 +346,8 @@ async def voice_suite(client, report: Report, args):
         path.write_bytes(response.content)
         heard = await eval_sarvam().speech_to_text.transcribe(
             file=(path.name, response.content, "audio/mpeg"),
+            # These lines are always Hindi, so a miss is never a wrong guess at the language.
+            language_code="hi-IN",
             request_options=FAST_OPTIONS | {"max_retries": 4},
             **SPEECH_TO_TEXT,
         )

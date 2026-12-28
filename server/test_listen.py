@@ -1,6 +1,7 @@
 import asyncio
 import json
 from contextlib import asynccontextmanager
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -66,6 +67,11 @@ def test_late_words_never_land_in_the_next_phrase(sarvam):
         assert browser.receive_json() == {"phrase": 1, "text": "खाना"}
         browser.send_text("start")
         assert browser.receive_json() == {"phrase": 2, "text": "चाय"}
+
+
+def test_live_words_can_be_in_any_language():
+    asked = parse_qs(urlsplit(listen.SARVAM_URL).query)
+    assert asked["language_code"] == ["auto"]
 
 
 def test_a_long_phrase_in_parts_reads_as_one():

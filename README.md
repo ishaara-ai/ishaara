@@ -73,7 +73,7 @@ Most of these were repeats of one test question, so treat them as a first look. 
 | Web | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
 | Android | Expo SDK 58, React Native |
 | API | Python 3.13, FastAPI, no database |
-| Speech to text | Sarvam `saaras:v4`, code-mixed Hindi and English |
+| Speech to text | Sarvam `saaras:v4`, which detects the language of each phrase |
 | Answers | Sarvam `sarvam-105b-conversations` |
 | Voice | Sarvam `bulbul:v4-pro`, with `bulbul:v4-flash` as backup |
 | Hosting | Vercel, with the API in Mumbai |
@@ -140,7 +140,7 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 
 ## Known limits
 
-- Hindi and Hinglish only.
+- Listens in any language Sarvam knows, but suggests and speaks only Hindi and Hinglish.
 - The Android app always uses the male voice and male grammar for now. The API already supports both.
 - Needs internet for everything except the three quick replies.
 - No rate limit yet, so a public link would spend the project's Sarvam credits.
