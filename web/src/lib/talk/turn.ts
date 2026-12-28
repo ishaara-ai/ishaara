@@ -169,6 +169,11 @@ export function hardToHear(state: TurnState) {
   return state.unclear >= HARD_TO_HEAR;
 }
 
+/** Whether family is speaking, or has said something since the user's last reply. */
+export function hasNewTalk({ heard, live }: TurnState) {
+  return heard !== '' || live.length > 0;
+}
+
 /** The user's last line, while it's recent enough that they may want to add to it. */
 export function lastOwnLine({ lines }: TurnState) {
   return lines.slice(-3).findLast((line) => line.who === 'user');

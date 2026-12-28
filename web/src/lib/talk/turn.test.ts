@@ -7,6 +7,7 @@ import {
   askingAbout,
   GO_ON,
   hardToHear,
+  hasNewTalk,
   isPicked,
   lastOwnLine,
   needsAnswers,
@@ -273,6 +274,26 @@ test('trying again does not replace answers that are still right', () => {
   const failed = run([{ type: 'silenced', problem: 'offline' }, { type: 'retry' }], asked);
   assert.equal(failed.wanted, false);
   assert.equal(failed.problem, null);
+});
+
+test('trying again clears a failed upload, and keeps answers that are still right', () => {
+  const failed = run([{ type: 'phrase' }, { type: 'missed', id: 1, problem: 'offline' }], asked);
+  assert.equal(failed.problem, 'offline');
+  const state = run([{ type: 'retry' }], failed);
+  assert.equal(state.problem, null);
+  assert.equal(state.wanted, false);
+  assert.deepEqual(state.suggestions, [yes, late]);
+});
+
+test('there is new talk from the first live words until the user replies', () => {
+  assert.equal(hasNewTalk(START), false);
+  assert.equal(hasNewTalk(run([{ type: 'words', id: 1, text: 'Aao' }])), true);
+  assert.equal(hasNewTalk(asked), true);
+  const speak: TurnAction = { type: 'speak', text: yes.text, from: 'draft' };
+  const replied = run([toggle(yes), speak, { type: 'spoken' }], asked);
+  assert.equal(hasNewTalk(replied), false);
+  assert.equal(hasNewTalk(run([{ type: 'words', id: 1, text: 'Achha' }], replied)), true);
+  assert.equal(hasNewTalk(run(phrase('Achha.'), replied)), true);
 });
 
 test('sound without words, a few times in a row, is hard to hear', () => {

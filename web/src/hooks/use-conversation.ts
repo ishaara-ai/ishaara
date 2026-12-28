@@ -9,6 +9,7 @@ import { ApiError, compose, suggest } from '@/lib/server/api';
 import { HOLD, PHRASES, phraseUrl, type Phrase } from '@/lib/talk/phrases';
 import {
   askingAbout,
+  hasNewTalk,
   joinPicks,
   MAX_ANSWERS,
   START,
@@ -64,11 +65,12 @@ export function useConversation() {
   });
   const speaker = useSpeaker(draft, edited, voice);
 
-  // Changes with everything family says. The room is quiet once it has stayed the same for long.
+  // Changes with everything family says. The room is quiet once it has stayed the same for long, or
+  // while there is nothing new to interrupt.
   const heardLines = state.lines.filter((line) => line.who === 'family');
   const lastHeard = `${heardLines.at(-1)?.id ?? 0} ${state.live.at(-1)?.text ?? ''}`;
   const [quietSince, setQuietSince] = useState('');
-  const quiet = heardLines.length === 0 || quietSince === lastHeard;
+  const quiet = !hasNewTalk(state) || quietSince === lastHeard;
   useEffect(() => {
     const timer = setTimeout(() => setQuietSince(lastHeard), QUIET_AFTER_MS);
     return () => clearTimeout(timer);
@@ -129,6 +131,12 @@ export function useConversation() {
   /** Starts a talk. It has to be called from a tap, or the browser won't turn the mic on. */
   function begin(panel: 'closed' | 'reply') {
     dispatch({ type: 'begin', panel });
+    listen.start();
+  }
+
+  /** Also clears an old problem, which would otherwise come back once the mic is on. */
+  function turnOnMic() {
+    dispatch({ type: 'retry' });
     listen.start();
   }
 
@@ -197,7 +205,7 @@ export function useConversation() {
     joining,
     quiet,
     mic: listen.mic,
-    turnOnMic: listen.start,
+    turnOnMic,
     begin,
     end,
     undoEnd,

@@ -16,17 +16,16 @@ export function TalkNotice({ conversation, online }: TalkNoticeProps) {
     ? { label: words.tryAgain, onClick: () => dispatch({ type: 'retry' }) }
     : undefined;
 
-  if (!online || problem === 'offline') {
-    return (
-      <Notice
-        icon={<OfflineIcon className={icon} />}
-        title={words.offline}
-        hint={words.offlineHint}
-        // The phone may be online and only the server out of reach.
-        action={online ? retry : undefined}
-      />
-    );
-  }
+  const offline = (action?: typeof retry) => (
+    <Notice
+      icon={<OfflineIcon className={icon} />}
+      title={words.offline}
+      hint={words.offlineHint}
+      action={action}
+    />
+  );
+
+  if (!online) return offline();
   if (mic === 'off' || mic === 'blocked') {
     return (
       <Notice
@@ -37,6 +36,9 @@ export function TalkNotice({ conversation, online }: TalkNoticeProps) {
       />
     );
   }
+  // The phone is online, and only the server was out of reach. This comes after the mic, since an
+  // old failure must not hide the button that turns the mic back on.
+  if (problem === 'offline') return offline(retry);
   if (problem === 'failed') return <Notice title={words.failed} action={retry} />;
   if (problem === 'nothingNew') return <Notice role="status" title={words.nothingNew} />;
   if (hardToHear(state)) {
