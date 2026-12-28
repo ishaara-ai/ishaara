@@ -313,11 +313,29 @@ def test_compose(sarvam):
         (["Kuch nahi chahiye.", "Mere paas baitho"], "Kuch nahi chahiye, mere paas baitho aur."),
         (["Kha lo.", "Shor mat karo"], "Kha lo toh shor mat karo."),
         (["चाय दो।", "Cheeni mat daalna"], "Chai do par cheeni mat daalna."),
+        # The same words, but a lost pause or a new question mark changes what they say.
+        (["Nahi.", "Jaana hai"], "Nahi jaana hai."),
+        (["Nahi, dard hai.", "Paani do"], "Nahi dard hai, paani do."),
+        (["Kha liya.", "Chai do"], "Kha liya? Chai do."),
+        (["Kha liya.", "Chai do"], "Kha liya, chai do?"),
     ],
 )
 def test_a_join_that_changes_the_words_is_not_used(sarvam, picks, joined):
     sarvam.chat_answers = [joined]
     assert compose(picks=picks).json() == {"text": f"{picks[0]} {picks[1]}."}
+
+
+@pytest.mark.parametrize(
+    "joined",
+    [
+        "Dard kam hai, neend nahi aayi.",
+        "Dard kam hai par neend nahi aayi.",
+        "Dard kam hai. Lekin neend nahi aayi!",
+    ],
+)
+def test_a_join_that_keeps_the_words_is_used(sarvam, joined):
+    sarvam.chat_answers = [joined]
+    assert compose(picks=["Dard kam hai.", "Neend nahi aayi."]).json() == {"text": joined}
 
 
 def test_compose_keeps_questions_word_for_word(sarvam):

@@ -82,7 +82,8 @@ EXAMPLES = [
 ]
 
 # All a joined reply may add between picks. "Kyunki" or "toh" would say one thing causes another.
-JOINING_WORDS = {"par", "lekin", "aur"}
+# Without one there must be a pause: "Nahi. Jaana hai." and "Nahi jaana hai." mean the opposite.
+BETWEEN_PICKS = r"(?:[.,!।]+\s+(?:(?:par|lekin|aur)\s+)?|\s+(?:par|lekin|aur)\s+)"
 MEDICINE = re.compile(
     r"\b(?:dawa|dava|goli|tablet|medicine|injection|syrup)|दवा|गोली|टैबलेट|इंजेक्शन", re.I
 )
@@ -192,22 +193,10 @@ def key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def spoken_words(text: str) -> list[str]:
-    """The words alone, in any script. Case and punctuation don't count."""
-    return [word for part in text.lower().split() if (word := part.strip(".,!?।'\"-"))]
-
-
 def only_joins(joined: str, picks: list[str]) -> bool:
-    """Whether a reply says every pick word for word, with nothing but a joining word in between."""
-    left = spoken_words(joined)
-    for n, pick in enumerate(picks):
-        if n and left and left[0] in JOINING_WORDS:
-            left.pop(0)
-        words = spoken_words(pick)
-        if left[: len(words)] != words:
-            return False
-        left = left[len(words) :]
-    return not left
+    """Whether a reply says every pick as written, with only a pause or a joining word in between."""
+    said = [re.escape(pick.strip().rstrip(".,!।")) for pick in picks]
+    return bool(re.fullmatch(BETWEEN_PICKS.join(said) + r"[.!।]*", joined.strip(), re.I))
 
 
 def as_picked(picks: list[str]) -> str:
