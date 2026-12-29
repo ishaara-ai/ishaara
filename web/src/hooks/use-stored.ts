@@ -2,18 +2,20 @@ import { useSyncExternalStore } from 'react';
 
 import type { Voice } from '@/lib/server/api';
 import { addTime, NEW_PROFILE, type Profile, type TalkTime } from '@/lib/profile/profile';
-import { wordsIn } from '@/lib/profile/words';
+import { offeredOr, wordsIn } from '@/lib/profile/words';
 
 /** One value kept in this browser. Without storage, it lasts until the page is closed. */
 class Stored<T> {
   private readonly key: string;
   private readonly initial: T;
+  private readonly tidy: (value: T) => T;
   private value: T | undefined;
   private readonly listeners = new Set<() => void>();
 
-  constructor(key: string, initial: T) {
+  constructor(key: string, initial: T, tidy = (value: T) => value) {
     this.key = key;
     this.initial = initial;
+    this.tidy = tidy;
   }
 
   /** The same object until it changes, as React expects. */
@@ -37,14 +39,17 @@ class Stored<T> {
   private load(): T {
     try {
       const saved = localStorage.getItem(this.key);
-      return saved ? { ...this.initial, ...JSON.parse(saved) } : this.initial;
+      return saved ? this.tidy({ ...this.initial, ...JSON.parse(saved) }) : this.initial;
     } catch {
       return this.initial;
     }
   }
 }
 
-const profile = new Stored<Profile>('ishaara.profile', NEW_PROFILE);
+const profile = new Stored<Profile>('ishaara.profile', NEW_PROFILE, (saved) => ({
+  ...saved,
+  language: offeredOr(saved.language, NEW_PROFILE.language),
+}));
 const talkTime = new Stored<TalkTime>('ishaara.talk-time', { day: '', seconds: 0 });
 
 export function saveProfile(changes: Partial<Profile>) {

@@ -4,7 +4,7 @@
  */
 const EN = {
   chooseLanguage: 'Choose your language',
-  anyLanguage: 'You can still talk in any language.',
+  talkLanguage: 'This is for the app. Conversations are in Hindi for now.',
   next: 'Continue',
   askName: 'What should we call you?',
   yourName: 'Your name',
@@ -76,7 +76,7 @@ export type Words = typeof EN;
 
 const HI: Words = {
   chooseLanguage: 'अपनी भाषा चुनें',
-  anyLanguage: 'बातचीत किसी भी भाषा में हो सकती है।',
+  talkLanguage: 'यह ऐप की भाषा है। बातचीत अभी सिर्फ़ हिन्दी में होती है।',
   next: 'आगे बढ़ें',
   askName: 'हम आपको किस नाम से बुलाएँ?',
   yourName: 'आपका नाम',
@@ -145,7 +145,7 @@ const HI: Words = {
 
 const BN: Words = {
   chooseLanguage: 'আপনার ভাষা বেছে নিন',
-  anyLanguage: 'কথা যেকোনো ভাষায় বলা যাবে।',
+  talkLanguage: 'কথা যেকোনো ভাষায় বলা যাবে।',
   next: 'এগিয়ে যান',
   askName: 'আপনাকে কী নামে ডাকব?',
   yourName: 'আপনার নাম',
@@ -214,7 +214,7 @@ const BN: Words = {
 
 const TA: Words = {
   chooseLanguage: 'உங்கள் மொழியைத் தேர்ந்தெடுங்கள்',
-  anyLanguage: 'எந்த மொழியிலும் பேசலாம்.',
+  talkLanguage: 'எந்த மொழியிலும் பேசலாம்.',
   next: 'தொடரவும்',
   askName: 'உங்களை எப்படி அழைப்பது?',
   yourName: 'உங்கள் பெயர்',
@@ -283,7 +283,7 @@ const TA: Words = {
 
 const TE: Words = {
   chooseLanguage: 'మీ భాషను ఎంచుకోండి',
-  anyLanguage: 'ఏ భాషలోనైనా మాట్లాడవచ్చు.',
+  talkLanguage: 'ఏ భాషలోనైనా మాట్లాడవచ్చు.',
   next: 'కొనసాగించండి',
   askName: 'మిమ్మల్ని ఏమని పిలవాలి?',
   yourName: 'మీ పేరు',
@@ -352,7 +352,7 @@ const TE: Words = {
 
 const MR: Words = {
   chooseLanguage: 'तुमची भाषा निवडा',
-  anyLanguage: 'कोणत्याही भाषेत बोलता येईल.',
+  talkLanguage: 'कोणत्याही भाषेत बोलता येईल.',
   next: 'पुढे जा',
   askName: 'तुम्हाला काय नावाने हाक मारू?',
   yourName: 'तुमचे नाव',
@@ -421,7 +421,7 @@ const MR: Words = {
 
 const GU: Words = {
   chooseLanguage: 'તમારી ભાષા પસંદ કરો',
-  anyLanguage: 'વાત કોઈ પણ ભાષામાં થઈ શકે છે.',
+  talkLanguage: 'વાત કોઈ પણ ભાષામાં થઈ શકે છે.',
   next: 'આગળ વધો',
   askName: 'તમને કયા નામે બોલાવીએ?',
   yourName: 'તમારું નામ',
@@ -490,7 +490,7 @@ const GU: Words = {
 
 const KN: Words = {
   chooseLanguage: 'ನಿಮ್ಮ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ',
-  anyLanguage: 'ಯಾವ ಭಾಷೆಯಲ್ಲಾದರೂ ಮಾತನಾಡಬಹುದು.',
+  talkLanguage: 'ಯಾವ ಭಾಷೆಯಲ್ಲಾದರೂ ಮಾತನಾಡಬಹುದು.',
   next: 'ಮುಂದುವರಿಯಿರಿ',
   askName: 'ನಿಮ್ಮನ್ನು ಏನೆಂದು ಕರೆಯಬೇಕು?',
   yourName: 'ನಿಮ್ಮ ಹೆಸರು',
@@ -559,7 +559,7 @@ const KN: Words = {
 
 const ML: Words = {
   chooseLanguage: 'നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കൂ',
-  anyLanguage: 'ഏത് ഭാഷയിലും സംസാരിക്കാം.',
+  talkLanguage: 'ഏത് ഭാഷയിലും സംസാരിക്കാം.',
   next: 'തുടരുക',
   askName: 'നിങ്ങളെ എന്ത് വിളിക്കണം?',
   yourName: 'നിങ്ങളുടെ പേര്',
@@ -628,7 +628,7 @@ const ML: Words = {
 
 const PA: Words = {
   chooseLanguage: 'ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ',
-  anyLanguage: 'ਗੱਲਬਾਤ ਕਿਸੇ ਵੀ ਭਾਸ਼ਾ ਵਿੱਚ ਹੋ ਸਕਦੀ ਹੈ।',
+  talkLanguage: 'ਗੱਲਬਾਤ ਕਿਸੇ ਵੀ ਭਾਸ਼ਾ ਵਿੱਚ ਹੋ ਸਕਦੀ ਹੈ।',
   next: 'ਅੱਗੇ ਵਧੋ',
   askName: 'ਤੁਹਾਨੂੰ ਕਿਸ ਨਾਂ ਨਾਲ ਬੁਲਾਈਏ?',
   yourName: 'ਤੁਹਾਡਾ ਨਾਂ',
@@ -697,7 +697,7 @@ const PA: Words = {
 
 const OR: Words = {
   chooseLanguage: 'ଆପଣଙ୍କ ଭାଷା ବାଛନ୍ତୁ',
-  anyLanguage: 'ଯେକୌଣସି ଭାଷାରେ କଥା ହୋଇପାରିବ।',
+  talkLanguage: 'ଯେକୌଣସି ଭାଷାରେ କଥା ହୋଇପାରିବ।',
   next: 'ଆଗକୁ ବଢ଼ନ୍ତୁ',
   askName: 'ଆପଣଙ୍କୁ କେଉଁ ନାଁରେ ଡାକିବୁ?',
   yourName: 'ଆପଣଙ୍କ ନାଁ',
@@ -780,6 +780,18 @@ export const LANGUAGES = [
 ] as const;
 
 export type Language = (typeof LANGUAGES)[number]['code'];
+
+/**
+ * The ones people can choose. Conversations only work in Hindi for now, and English is here for
+ * reading the app. Before adding another, correct its `talkLanguage`, which still promises any
+ * language.
+ */
+export const OFFERED = LANGUAGES.filter(({ code }) => code === 'en' || code === 'hi');
+
+/** Someone may have chosen a language before it was taken out of the list. */
+export function offeredOr(language: Language, fallback: Language): Language {
+  return OFFERED.some(({ code }) => code === language) ? language : fallback;
+}
 
 export function wordsIn(language: Language): Words {
   return LANGUAGES.find(({ code }) => code === language)?.words ?? EN;

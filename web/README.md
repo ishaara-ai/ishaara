@@ -49,9 +49,12 @@ storage (`src/hooks/use-stored.ts`). What people say is never stored.
 
 ## Languages
 
-`src/lib/profile/words.ts` has every text of the app in 11 languages. AI wrote them, so a native
-speaker has to check each one. They only change the app's own text: speech, suggested answers and the
-voice are still Hindi, whatever the user picks. That needs changes in `server`.
+Conversations are in Hindi only: speech, suggested answers and the voice. The app's own text can be in
+English or Hindi.
+
+`src/lib/profile/words.ts` also has that text in 9 more languages. AI wrote them, so a native speaker
+has to check each one. They stay out of the list (`OFFERED`) until `server` can hold a conversation in
+them too.
 
 ## Where things are
 
