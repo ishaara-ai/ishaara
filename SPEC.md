@@ -43,7 +43,6 @@ The PRD says what we're building and why. This says how, in what order, and how 
 ### Repo layout
 
 ```text
-app/       Expo app
 server/    FastAPI backend and its tests
   main.py      The app and its routes
   listen.py    Live words
