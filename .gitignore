@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# The mobile app, kept on our own machines only
+/app/
+
 # Python
 .venv/
 __pycache__/

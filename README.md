@@ -27,9 +27,9 @@ flowchart LR
 - **Reply to any line:** a question opens a reply by itself. Tapping any other line replies to that one, while the talk keeps running above.
 - **Join in:** the "Ek minute" button says just that, from a saved clip, then offers lines that are spoken at one tap.
 - **Quick replies:** Haan, Nahi and Ek minute are saved clips that need no internet. On the web, Haan and Nahi show up when answers can't be fetched.
-- **Say more:** after speaking, one tap adds a second sentence to your own. Web only for now.
-- **Your voice:** choose a female or male voice at the start, and the replies use the right grammar. Web only for now.
-- **New talk:** End goes back to the home screen, so the next talk starts fresh. It can be undone for a few seconds. Web only for now.
+- **Say more:** after speaking, one tap adds a second sentence to your own.
+- **Your voice:** choose a female or male voice at the start, and the replies use the right grammar.
+- **New talk:** End goes back to the home screen, so the next talk starts fresh. It can be undone for a few seconds.
 - **Type instead:** any Hindi or Hinglish line can be typed and spoken.
 - **Mood:** on the web, the voice sounds warm, joking, sad, tired, annoyed, urgent or neutral, worked out from the sentence and what family just said. The user never has to choose, but can change it before speaking.
 
@@ -39,7 +39,6 @@ flowchart LR
 | --- | --- |
 | Web app ([`web/`](web)) | The full conversation works in Edge at phone and desktop sizes. Not yet checked in Safari |
 | API ([`server/`](server)) | All routes work and are tested |
-| Android app ([`app/`](app)) | Has the same conversation. The latest shared changes still need a check on a real phone |
 
 
 ## How fast it is
@@ -71,7 +70,6 @@ Most of these were repeats of one test question, so treat them as a first look. 
 | Layer | Choice |
 | --- | --- |
 | Web | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
-| Android | Expo SDK 58, React Native |
 | API | Python 3.13, FastAPI, no database |
 | Speech to text | Sarvam `saaras:v4`, code-mixed Hindi and English |
 | Answers | Sarvam `sarvam-105b-conversations` |
@@ -80,7 +78,6 @@ Most of these were repeats of one test question, so treat them as a first look. 
 
 ```text
 web/       Next.js web app
-app/       Expo app for Android
 server/    FastAPI backend and its tests
 SPEC.md    Build plan, API details and results log
 ```
@@ -141,7 +138,6 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 ## Known limits
 
 - Hindi and Hinglish only.
-- The Android app always uses the male voice and male grammar for now. The API already supports both.
 - Needs internet for everything except the three quick replies.
 - No rate limit yet, so a public link would spend the project's Sarvam credits.
 - It can't tell who is speaking, and noisy rooms are untested.
@@ -149,10 +145,9 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 ## What's next
 
 1. Test with someone who can't speak, and with more families.
-2. Let Android users choose a male or female voice, as on the web.
-3. Add a rate limit, then share a public link.
-4. Add saved lines for places such as home, the doctor and shops.
-5. With clear consent, let people use their own voice from an old recording.
+2. Add a rate limit, then share a public link.
+3. Add saved lines for places such as home, the doctor and shops.
+4. With clear consent, let people use their own voice from an old recording.
 
 ## More
 

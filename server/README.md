@@ -1,6 +1,6 @@
 # Ishaara server
 
-The backend for the [web](../web) and [Android](../app) apps. It turns family's speech into text, suggests answers, joins the picked ones, and says the result aloud. Sarvam's models do the work.
+The backend for the [web app](../web). It turns family's speech into text, suggests answers, joins the picked ones, and says the result aloud. Sarvam's models do the work.
 
 It's a FastAPI app with no database, and it keeps nothing between requests.
 
@@ -75,7 +75,7 @@ These use a fake Sarvam, so they need no key and cost nothing. They can't tell y
 Both use real Sarvam credits.
 
 ```sh
-uv run python -m scripts.make_phrases               # remakes the saved clips in app/assets/phrases
+uv run python -m scripts.make_phrases               # remakes the saved clips in web/public/phrases
 uv run python -m scripts.time_tts --out <folder>    # times the Pro and Flash voices
 ```
 
