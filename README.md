@@ -2,6 +2,8 @@
 
 **One tap, no sign language needed.** Ishaara helps people who can't speak take part in a family conversation. It listens to what was said, suggests answers that fit, and says the chosen one out loud in Hindi.
 
+**Try it:** [ishaara-sarvam.vercel.app](https://ishaara-sarvam.vercel.app), in Chrome or Edge with the sound on. There's nothing to install and no login. Allow the mic, then ask "Khana kha liya? Chai piyoge?"
+
 Built for the Sarvam hackathon, track **Resolution 06: Call Family More**.
 
 ## The problem
@@ -26,12 +28,21 @@ flowchart LR
 - **Mix answers:** pick "Haan khaaya" and "Chai nahi", and it says one natural sentence covering both.
 - **Reply to any line:** a question opens a reply by itself. Tapping any other line replies to that one, while the talk keeps running above.
 - **Join in:** the "Ek minute" button says just that, from a saved clip, then offers lines that are spoken at one tap.
-- **Quick replies:** Haan, Nahi and Ek minute are saved clips that need no internet. On the web, Haan and Nahi show up when answers can't be fetched.
+- **Quick replies:** Haan, Nahi and Ek minute are saved clips that need no internet. Haan and Nahi show up when answers can't be fetched.
 - **Say more:** after speaking, one tap adds a second sentence to your own.
 - **Your voice:** choose a female or male voice at the start, and the replies use the right grammar.
 - **New talk:** End goes back to the home screen, so the next talk starts fresh. It can be undone for a few seconds.
 - **Type instead:** any Hindi or Hinglish line can be typed and spoken.
-- **Mood:** on the web, the voice sounds warm, joking, sad, tired, annoyed, urgent or neutral, worked out from the sentence and what family just said. The user never has to choose, but can change it before speaking.
+- **Mood:** the voice sounds warm, joking, sad, tired, annoyed, urgent or neutral, worked out from the sentence and what family just said. The user never has to choose, but can change it before speaking.
+
+## Sarvam products we used
+
+| Product | What it does here |
+| --- | --- |
+| Saaras v4 | Turns the family's Hindi and Hinglish into text, with live words while they're still talking |
+| Sarvam 105B | Suggests the answers, joins the picked ones, works out the mood, and rewrites Hinglish in Devanagari for the voice |
+| Bulbul v4 Pro | Speaks the reply with emotion |
+| Bulbul v4 Flash | The backup voice when Pro isn't ready in time |
 
 ## What works today
 
@@ -39,7 +50,6 @@ flowchart LR
 | --- | --- |
 | Web app ([`web/`](web)) | The full conversation works in Edge at phone and desktop sizes. Not yet checked in Safari |
 | API ([`server/`](server)) | All routes work and are tested |
-
 
 ## How fast it is
 
@@ -57,7 +67,7 @@ Most of these were repeats of one test question, so treat them as a first look. 
 
 ## Engineering worth a look
 
-- **The voice is ready before the tap.** Bulbul v4 Pro has more emotion but can be slow. As soon as there's a sentence, its Pro clip is fetched silently. If it isn't ready when the user taps Speak, Flash is requested too and whichever arrives first plays. Flash can't show a mood, so on the web Pro gets up to a second to arrive first. See [`use-speaker.ts`](web/src/hooks/use-speaker.ts).
+- **The voice is ready before the tap.** Bulbul v4 Pro has more emotion but can be slow. As soon as there's a sentence, its Pro clip is fetched silently. If it isn't ready when the user taps Speak, Flash is requested too and whichever arrives first plays. Flash can't show a mood, so Pro gets up to a second to arrive first. See [`use-speaker.ts`](web/src/hooks/use-speaker.ts).
 - **It must never change what someone meant.** Losing one "nahi" flips a sentence. When Hinglish is rewritten in Devanagari for the voice, the server compares word counts and speaks the original if they differ. Picked questions are added word for word. See [`speech.py`](server/speech.py) and [`replies.py`](server/replies.py).
 - **Buttons don't move under a finger.** New speech refreshes the suggestions, but they hold still once the user starts choosing. Anything said while a reply plays belongs to the next turn. One tested reducer holds these rules: [`turn.ts`](web/src/lib/talk/turn.ts).
 - **It finds pauses on the device.** Live audio is cut into phrases by comparing speech with the noise level of the room, so the mic can stay on through a conversation. See [`pause-detector.ts`](web/src/lib/audio/pause-detector.ts).
@@ -108,7 +118,7 @@ Open http://localhost:3000 in Chrome or Edge and allow the mic. Browsers only al
 
 ```sh
 cd server && uv run pytest     # 98 tests
-cd web && npm test             # 65 tests
+cd web && npm test             # 66 tests
 ```
 
 The tests use a fake Sarvam. To measure the real answers, voices and speed, run the [evals](server/evals/README.md).
@@ -137,21 +147,20 @@ The tests use a fake Sarvam. To measure the real answers, voices and speed, run 
 
 ## Known limits
 
-- Hindi and Hinglish only.
+- Conversations are in Hindi and Hinglish only. The app's own text can be in English or Hindi.
 - Needs internet for everything except the three quick replies.
-- No rate limit yet, so a public link would spend the project's Sarvam credits.
+- No rate limit yet, so heavy use could run out the project's Sarvam credits.
 - It can't tell who is speaking, and noisy rooms are untested.
 
 ## What's next
 
-1. Test with someone who can't speak, and with more families.
-2. Add a rate limit, then share a public link.
-3. Add saved lines for places such as home, the doctor and shops.
-4. With clear consent, let people use their own voice from an old recording.
+1. Add a rate limit.
+2. Add saved lines for places such as home, the doctor and shops.
+3. With clear consent, let people use their own voice from an old recording.
 
 ## More
 
-- [Product requirements](<Ishaara PRD.md>): the users, targets and risks. The four-mood replies it describes later became 4 to 6 short answers that can be combined.
+- [Product requirements](<Ishaara PRD.md>): the users, targets and risks. It was written for a phone app, before Ishaara became a web app. The four-mood replies it describes later became 4 to 6 short answers that can be combined.
 - [Build spec](SPEC.md): the phases, decisions and results.
 
 Built by [Ameya Shrivastava](https://github.com/ameya051) and Tanmay Sadhu.
